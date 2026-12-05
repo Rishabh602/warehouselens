@@ -1,8 +1,15 @@
 # WarehouseLens copilot: the LLM decides which analysis tools to run, we run them,
 # and the LLM writes the answer using only the tool results ("function calling" / tool use).
+# The loop is a LangGraph state graph: guardrail -> agent <-> tools -> answer.
 
 # json converts tool arguments/results between Python and text for the LLM
 import json
+
+# TypedDict describes the state that flows through the graph
+from typing import TypedDict
+
+# LangGraph: nodes (steps) + edges (what runs next) + shared state
+from langgraph.graph import StateGraph, START, END
 
 # LLM call (OpenAI or OpenRouter)
 from llm_engine import chat
@@ -125,41 +132,97 @@ def add_sources(answer, steps):
     return f"{answer}\n\nSources searched: {', '.join(files)}"
 
 
-def ask_copilot(question, history=None):
-    # 1. Guardrail first: blocked questions never reach the LLM
-    check = validate_question(question)
+# ---------- The loop as a LangGraph graph ----------
+# guardrail ──blocked──> END
+#     └──> agent ──text answer──> END
+#            ├──tool calls──> tools ──> agent        (repeat, at most MAX_ROUNDS LLM calls)
+#            ├──empty reply──> agent (asked again)
+#            └──too many rounds──> give_up ──> END
+
+class CopilotState(TypedDict):
+    question: str
+    messages: list  # what the LLM sees: system prompt, recent chat, question, tool calls and results
+    steps: list     # each tool call with its full result: shown in the app and scored by the evaluation
+    rounds: int     # LLM calls so far
+    answer: str     # set by the node that finishes
+
+
+def guardrail_node(state):
+    # Blocked questions never reach the LLM
+    check = validate_question(state["question"])
     if not check["is_valid"]:
-        return {"answer": f"I can't help with that request. ({check['reason']})", "steps": []}
+        return {"answer": f"I can't help with that request. ({check['reason']})"}
+    return {}
 
-    # 2. Conversation = instructions + recent chat (for follow-ups like "compare that with…") + question
+
+def agent_node(state):
+    # Ask the LLM: it either answers in text or asks us to run tools
+    message = chat(state["messages"], tools=TOOLS)
+    rounds = state["rounds"] + 1
+    if message.tool_calls:
+        return {"messages": state["messages"] + [message.model_dump(exclude_none=True)], "rounds": rounds}
+    if (message.content or "").strip():
+        return {"answer": add_sources(message.content, state["steps"]), "rounds": rounds}
+    # Free models occasionally reply with nothing: ask once more for the written answer
+    nudge = {"role": "user", "content": "Please write the final answer now, using the tool results above."}
+    return {"messages": state["messages"] + [nudge], "rounds": rounds}
+
+
+def tools_node(state):
+    # Run each tool the LLM asked for and give the results back to it
+    messages, steps = list(state["messages"]), list(state["steps"])
+    for call in messages[-1]["tool_calls"]:
+        name, args = call["function"]["name"], {}
+        try:
+            args = json.loads(call["function"]["arguments"] or "{}")
+            result = run_tool(name, **args)
+        except Exception as error:
+            # Tell the model what went wrong so it can correct its arguments next round
+            result = {"error": str(error)}
+        steps.append({"tool": name, "args": args, "result": result})
+        messages.append({"role": "tool", "tool_call_id": call["id"],
+                         "content": json.dumps(shorten(result), default=str)})
+    return {"messages": messages, "steps": steps}
+
+
+def give_up_node(state):
+    return {"answer": "I could not complete the analysis in a few steps. Please rephrase the question."}
+
+
+def after_guardrail(state):
+    return END if state["answer"] else "agent"
+
+
+def after_agent(state):
+    if state["answer"]:
+        return END
+    if state["rounds"] >= MAX_ROUNDS:
+        return "give_up"
+    return "tools" if state["messages"][-1].get("tool_calls") else "agent"
+
+
+def build_graph():
+    graph = StateGraph(CopilotState)
+    graph.add_node("guardrail", guardrail_node)
+    graph.add_node("agent", agent_node)
+    graph.add_node("tools", tools_node)
+    graph.add_node("give_up", give_up_node)
+    graph.add_edge(START, "guardrail")
+    graph.add_conditional_edges("guardrail", after_guardrail, ["agent", END])
+    graph.add_conditional_edges("agent", after_agent, ["tools", "agent", "give_up", END])
+    graph.add_edge("tools", "agent")
+    graph.add_edge("give_up", END)
+    return graph.compile()
+
+
+COPILOT_GRAPH = build_graph()
+
+
+def ask_copilot(question, history=None):
+    # Conversation = instructions + recent chat (for follow-ups like "compare that with…") + question
     messages = [{"role": "system", "content": SYSTEM_PROMPT}, *(history or []), {"role": "user", "content": question}]
-    steps = []
-
-    for _ in range(MAX_ROUNDS):
-        # 3. Ask the LLM: it either answers in text or asks us to run tools
-        message = chat(messages, tools=TOOLS)
-        if not message.tool_calls:
-            if (message.content or "").strip():
-                return {"answer": add_sources(message.content, steps), "steps": steps}
-            # Free models occasionally reply with nothing: ask once more for the written answer
-            messages.append({"role": "user", "content": "Please write the final answer now, using the tool results above."})
-            continue
-
-        # 4. Run each requested tool and give the result back to the LLM
-        messages.append(message.model_dump(exclude_none=True))
-        for call in message.tool_calls:
-            name, args = call.function.name, {}
-            try:
-                args = json.loads(call.function.arguments or "{}")
-                result = run_tool(name, **args)
-            except Exception as error:
-                # Tell the model what went wrong so it can correct its arguments next round
-                result = {"error": str(error)}
-            steps.append({"tool": name, "args": args, "result": result})
-            messages.append({"role": "tool", "tool_call_id": call.id,
-                             "content": json.dumps(shorten(result), default=str)})
-
-    return {"answer": "I could not complete the analysis in a few steps. Please rephrase the question.", "steps": steps}
+    state = COPILOT_GRAPH.invoke({"question": question, "messages": messages, "steps": [], "rounds": 0, "answer": ""})
+    return {"answer": state["answer"], "steps": state["steps"]}
 
 
 # Run quick test only when this file is executed directly
