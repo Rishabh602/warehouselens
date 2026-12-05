@@ -1,9 +1,6 @@
 # Import lru_cache so the benchmark rules are built once
 from functools import lru_cache
 
-# Import pandas only if future benchmark transformations need tabular operations
-import pandas as pd
-
 # Import benchmark loader from central data loader
 from data_loader import load_benchmarks
 

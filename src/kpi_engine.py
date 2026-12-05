@@ -1,5 +1,3 @@
-# Import pandas for tabular KPI calculations
-import pandas as pd
 
 # Import only KPI data loader because this engine calculates KPI values, not benchmark status
 from data_loader import load_kpi_data
@@ -20,18 +18,6 @@ def validate_columns(df, columns):
 
     # Return clean validated column list
     return columns
-
-
-# Return numeric KPI columns available in the KPI fact table
-def get_available_kpis():
-    # Load KPI fact table
-    df = load_kpi_data()
-
-    # Select numeric columns only because KPI calculations need numeric fields
-    numeric_columns = df.select_dtypes(include="number").columns.tolist()
-
-    # Return numeric KPI list for dynamic user-driven analysis
-    return numeric_columns
 
 
 # Calculate KPI summary at any selected business level
@@ -107,10 +93,6 @@ def get_kpi_trend(kpi, group_by=None):
 
 # Run quick tests only when this file is executed directly
 if __name__ == "__main__":
-    # Show available numeric KPI columns
-    print("Available KPIs:")
-    print(get_available_kpis())
-
     # Test manager-level KPI summary
     print("\nManager-level PickRate summary:")
     print(get_kpi_summary(group_by="DC_Manager", kpis=["PickRate"]).head())

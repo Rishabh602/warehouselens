@@ -1,17 +1,12 @@
 pandas
-numpy
-openpyxl
 python-dotenv
 openai
 
 streamlit
 plotly
 
-langchain
-langchain-community
-langgraph
 chromadb
 pypdf
+langchain-core
+langchain-community
 langchain-text-splitters
-
-crewai

@@ -17,31 +17,6 @@ def get_recommendation_rules():
     return rules
 
 
-# Find recommendation rules for one KPI
-def get_rules_for_kpi(kpi):
-    # Load recommendation rules
-    rules = get_recommendation_rules()
-
-    # Keep rules matching the selected KPI
-    matched_rules = rules[rules["KPI"] == kpi].copy()
-
-    # Return matching rules
-    return matched_rules
-
-
-# Generate recommendations for one KPI issue
-def recommend_for_kpi(kpi, severity=None):
-    # Get rules related to selected KPI
-    rules = get_rules_for_kpi(kpi)
-
-    # If severity is provided, filter rules by severity
-    if severity:
-        rules = rules[rules["Severity"] == severity]
-
-    # Return matching recommendations
-    return rules
-
-
 # Generate recommendations from anomaly output
 def recommend_from_anomalies(group_by, kpis):
     # Detect anomalies using the anomaly engine
@@ -112,10 +87,6 @@ if __name__ == "__main__":
     print("\nRecommendation rules:")
     print(get_recommendation_rules().head())
 
-    # Test KPI-specific recommendation lookup
-    print("\nRules for PickRate:")
-    print(get_rules_for_kpi("PickRate"))
-
     # Test recommendations from warehouse-level anomalies
     print("\nRecommendations from warehouse anomalies:")
     print(recommend_from_anomalies(
@@ -129,5 +100,3 @@ if __name__ == "__main__":
         group_by="DC_Manager",
         kpis=ANOMALY_KPIS
     ).head())
-
-

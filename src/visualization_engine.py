@@ -55,38 +55,3 @@ def create_benchmark_chart(benchmark_df, kpi):
     )
 
     return fig
-
-
-def create_trend_chart(df, kpi):
-
-    trend_df = (
-        df.groupby("Week_Number")[kpi]
-        .mean()
-        .reset_index()
-        .sort_values("Week_Number")
-    )
-
-    fig = px.line(
-        trend_df,
-        x="Week_Number",
-        y=kpi,
-        markers=True,
-        title=f"{kpi} Weekly Trend"
-    )
-
-    return fig
-
-
-def create_anomaly_chart(anomaly_counts, group_by):
-
-    anomaly_column = anomaly_counts.columns[-1]
-
-    fig = px.bar(
-        anomaly_counts.head(15),
-        x=group_by,
-        y=anomaly_column,
-        text=anomaly_column,
-        title=f"Anomaly Overview by {group_by}"
-    )
-
-    return fig

@@ -1,7 +1,5 @@
 # Import KPI Engine functions
 from kpi_engine import (
-    get_available_kpis,
-    get_kpi_summary,
     get_top_performers,
     get_bottom_performers,
     compare_performance,
@@ -22,22 +20,8 @@ from benchmark_engine import (
 
 # Import Recommendation Engine functions
 from recommendation_engine import (
-    recommend_from_anomalies,
     get_priority_recommendations
 )
-
-
-# Tool: return all available KPI fields
-def available_kpis_tool():
-    # Return numeric KPI columns available in the KPI dataset
-    return get_available_kpis()
-
-
-# Tool: summarize KPI values at a selected hierarchy level
-def kpi_summary_tool(group_by, kpis):
-    # Call KPI Engine and convert result to JSON-friendly records
-    result = get_kpi_summary(group_by=group_by, kpis=kpis)
-    return result.to_dict(orient="records")
 
 
 # Tool: return top N performers for selected KPI and level
@@ -79,13 +63,6 @@ def at_risk_entities_tool(group_by, kpi):
     return result.to_dict(orient="records")
 
 
-# Tool: generate recommendations from detected anomalies
-def recommendations_from_anomalies_tool(group_by, kpis):
-    # Call Recommendation Engine and convert result to JSON-friendly records
-    result = recommend_from_anomalies(group_by=group_by, kpis=kpis)
-    return result.to_dict(orient="records")
-
-
 # Tool: return highest-priority recommendations
 def priority_recommendations_tool(group_by, kpis):
     # Call Recommendation Engine and convert result to JSON-friendly records
@@ -113,14 +90,11 @@ TOOL_REGISTRY = {
     "kpi_trend": kpi_trend_tool,
     "anomaly_counts": anomaly_counts_tool,
     "search_sop": search_sop_tool,
-    "available_kpis": available_kpis_tool,
-    "kpi_summary": kpi_summary_tool,
     "top_performers": top_performers_tool,
     "bottom_performers": bottom_performers_tool,
     "compare_performance": compare_performance_tool,
     "benchmark_summary": benchmark_summary_tool,
     "at_risk_entities": at_risk_entities_tool,
-    "recommendations_from_anomalies": recommendations_from_anomalies_tool,
     "priority_recommendations": priority_recommendations_tool
 }
 

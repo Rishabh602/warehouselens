@@ -120,24 +120,6 @@ def get_anomaly_counts(group_by, kpis):
     return counts
 
 
-# Return most critical anomalies first
-def get_critical_anomalies(group_by, kpis):
-    # Detect all anomalies
-    anomalies = detect_anomalies(group_by=group_by, kpis=kpis)
-
-    # Return only critical anomalies
-    critical = anomalies[
-        anomalies["Benchmark_Status"] == "Critical"
-    ].copy()
-
-    # Return critical anomalies sorted by gap to target
-    if "Gap_To_Target" in critical.columns:
-        critical = critical.sort_values(by="Gap_To_Target")
-
-    # Return critical anomaly table
-    return critical
-
-
 # Run quick tests only when this file is executed directly
 if __name__ == "__main__":
     # Test anomaly detection at warehouse level
@@ -151,12 +133,5 @@ if __name__ == "__main__":
     print("\nAnomaly count by manager:")
     print(get_anomaly_counts(
         group_by="DC_Manager",
-        kpis=ANOMALY_KPIS
-    ).head())
-
-    # Test critical anomalies by team leader
-    print("\nCritical team leader anomalies:")
-    print(get_critical_anomalies(
-        group_by="Team_Leader",
         kpis=ANOMALY_KPIS
     ).head())
