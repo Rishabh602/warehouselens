@@ -1,12 +1,14 @@
-pandas
-python-dotenv
-openai
-
-streamlit
-plotly
-
-chromadb
-pypdf
-langchain-core
-langchain-community
-langchain-text-splitters
+# Exact versions tested locally (eval 20/20). Pinned so a Streamlit Cloud redeploy cannot pull a breaking release.
+# To upgrade: change a version, run python eval/run_eval.py, then commit.
+pandas==3.0.3
+python-dotenv==1.2.4
+openai==2.54.0
+streamlit==1.68.0
+plotly==7.2.0
+chromadb==1.5.9
+pypdf==7.2.0
+langchain-core==1.9.1
+langchain-community==0.4.2
+langchain-text-splitters==1.2.0
+langgraph==1.2.25
+crewai==1.15.50
