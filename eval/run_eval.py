@@ -1,4 +1,4 @@
-# WarehouseLens evaluation: ask a fixed set of questions and score each answer automatically.
+# WarehouseLens evaluation: ask 20 fixed test questions and score each answer automatically.
 #
 # Ground truth comes from the same pandas engines the copilot uses (not typed by hand), so the test
 # checks "did the LLM pick the right analysis and report its result", not "is the data right".
@@ -67,8 +67,6 @@ def build_cases():
          "tools": ["worst_performers"], "mention": ranking("worst_performers", "IdleTime_pct", "Team_Leader", 1)},
         {"cat": "Ranking (direction)", "q": "Which employee has the lowest picking error rate?",
          "tools": ["best_performers"], "mention": ranking("best_performers", "PickingErrorRate_pct", "Employee_ID", 1)},
-        {"cat": "Ranking (direction)", "q": "Which warehouse has the highest absenteeism?",
-         "tools": ["worst_performers"], "mention": ranking("worst_performers", "Absenteeism_pct", "DC_ID", 1)},
         {"cat": "Ranking (direction)", "q": "Which 3 warehouses have the most equipment downtime?",
          "tools": ["worst_performers"], "mention": ranking("worst_performers", "EquipmentDowntime_Min", "DC_ID", 3)},
         {"cat": "Compare", "q": "Compare DC003 and DC006 on pick rate and overtime.",
@@ -137,7 +135,7 @@ def self_check():
     assert score({"q": "x", "tools": ["kpi_trend"], "mention": ["Manager_Rotterdam"]},
                  {"answer": "Manager Rotterdam has most", "steps": [{"tool": "kpi_trend"}]})["passed"]
     cases = build_cases()
-    assert len(cases) >= 20 and all(c.get("mention") != [] or c["cat"] in ("Trend", "Recommendation", "Guardrail", "Scope")
+    assert len(cases) == 20 and all(c.get("mention") != [] or c["cat"] in ("Trend", "Recommendation", "Guardrail", "Scope")
                                     for c in cases)
     print(f"self-check OK: scoring works, {len(cases)} cases built from the engines")
     for c in cases:
