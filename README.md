@@ -29,7 +29,7 @@ flowchart LR
     Q[User question] --> G{Guardrail}
     G -- blocked --> X[Polite refusal]
     G --> L["LLM (OpenAI or OpenRouter)"]
-    L -- "tool call, e.g. top_performers(Overtime_pct, DC_ID, 3)" --> T[Tool registry]
+    L -- "tool call, e.g. worst_performers(Overtime_pct, DC_ID, 3)" --> T[Tool registry]
     T --> E["Analytics engines (pandas)<br/>KPI · benchmark · anomaly · recommendation"]
     T --> R["SOP search (RAG)<br/>MiniLM embeddings + Chroma"]
     E -- result table --> L
