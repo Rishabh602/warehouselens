@@ -1,8 +1,8 @@
 # Import Path to create reliable project paths
 from pathlib import Path
 
-# Import dotenv to load OPENAI_API_KEY from .env
-from dotenv import load_dotenv
+# Import lru_cache so the vector store is loaded once, not on every question
+from functools import lru_cache
 
 # Import PDF loader for reading PDF knowledge-base files
 from langchain_community.document_loaders import PyPDFLoader
@@ -10,15 +10,28 @@ from langchain_community.document_loaders import PyPDFLoader
 # Import text splitter for breaking PDFs into smaller chunks
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-# Import OpenAI embeddings for converting text into vectors
-from langchain_openai import OpenAIEmbeddings
+# Import LangChain's embeddings interface so Chroma accepts our local model
+from langchain_core.embeddings import Embeddings
+
+# Import Chroma's built-in local embedding model (all-MiniLM-L6-v2, runs on CPU, free)
+from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
 
 # Import Chroma vector database
 from langchain_community.vectorstores import Chroma
 
 
-# Load environment variables from .env file
-load_dotenv()
+# Local embeddings: no API key, no cost, same vectors locally and on Streamlit Cloud
+class LocalEmbeddings(Embeddings):
+    def __init__(self):
+        self.model = DefaultEmbeddingFunction()
+
+    # Convert many text chunks into vectors
+    def embed_documents(self, texts):
+        return [[float(x) for x in vector] for vector in self.model(texts)]
+
+    # Convert one question into a vector
+    def embed_query(self, text):
+        return self.embed_documents([text])[0]
 
 
 # Get project root folder: AI Journey
@@ -85,27 +98,26 @@ def build_vector_store():
     # Split documents into chunks
     chunks = chunk_documents(documents)
 
-    # Create OpenAI embedding model
-    embeddings = OpenAIEmbeddings()
-
-    # Create vector database from chunks
+    # Create vector database from chunks (Chroma saves to disk automatically)
     vector_store = Chroma.from_documents(
         documents=chunks,
-        embedding=embeddings,
+        embedding=LocalEmbeddings(),
         persist_directory=str(VECTOR_DB_DIR)
     )
-
-    # Save vector database locally
-    vector_store.persist()
 
     # Return vector store
     return vector_store
 
 
-# Load existing ChromaDB vector database
+# Load ChromaDB, building it first if it does not exist yet (e.g. fresh Streamlit Cloud deploy)
+@lru_cache(maxsize=1)
 def load_vector_store():
-    # Create OpenAI embedding model
-    embeddings = OpenAIEmbeddings()
+    # vector_db/ is not in git, so the first run has to build it
+    if not VECTOR_DB_DIR.exists():
+        return build_vector_store()
+
+    # Create local embedding model
+    embeddings = LocalEmbeddings()
 
     # Load saved ChromaDB folder
     vector_store = Chroma(

@@ -4,7 +4,7 @@ import os
 # Import dotenv to load values from the .env file
 from dotenv import load_dotenv
 
-# Import OpenAI client using the new OpenAI Python SDK style
+# OpenRouter speaks the same API as OpenAI, so the OpenAI SDK works unchanged
 from openai import OpenAI
 
 
@@ -12,28 +12,39 @@ from openai import OpenAI
 load_dotenv()
 
 
-# Read OpenAI API key from environment
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
+# Read OpenRouter API key from environment (.env locally, Streamlit secrets in the cloud)
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
+
+# Model is a setting, not code: free models on OpenRouter come and go
+DEFAULT_MODEL = os.getenv("OPENROUTER_MODEL", "nvidia/nemotron-3.5-super-vl:free")
+
+# Backup if the main model is busy: OpenRouter's router picks any free model that is up
+FALLBACK_MODEL = "openrouter/free"
 
 
 # Stop execution early if API key is missing
-if not OPENAI_API_KEY:
-    raise ValueError("OPENAI_API_KEY is missing. Please add it to your .env file.")
+if not OPENROUTER_API_KEY:
+    raise ValueError("OPENROUTER_API_KEY is missing. Please add it to your .env file.")
 
 
-# Create reusable OpenAI client
-client = OpenAI(api_key=OPENAI_API_KEY)
+# Create reusable client pointed at OpenRouter instead of OpenAI
+client = OpenAI(
+    base_url="https://openrouter.ai/api/v1",
+    api_key=OPENROUTER_API_KEY
+)
 
 
-# Generate response from OpenAI model
-def get_llm_response(prompt, model="gpt-4o-mini", temperature=0):
-    # Send user prompt to OpenAI chat completion API
+# Generate response from the configured model
+def get_llm_response(prompt, model=None, temperature=0):
+    # Send user prompt to the chat completion API
     response = client.chat.completions.create(
-        model=model,
+        model=model or DEFAULT_MODEL,
         messages=[
             {"role": "user", "content": prompt}
         ],
-        temperature=temperature
+        temperature=temperature,
+        # OpenRouter-specific: try these models in order if one is rate-limited or down
+        extra_body={"models": [model or DEFAULT_MODEL, FALLBACK_MODEL]}
     )
 
     # Return only the text response
@@ -42,7 +53,8 @@ def get_llm_response(prompt, model="gpt-4o-mini", temperature=0):
 
 # Run quick test only when this file is executed directly
 if __name__ == "__main__":
-    # Test simple OpenAI response
+    # Test simple model response
+    print(f"Model: {DEFAULT_MODEL}")
     answer = get_llm_response(
         prompt="Explain in one sentence what a warehouse KPI is."
     )
