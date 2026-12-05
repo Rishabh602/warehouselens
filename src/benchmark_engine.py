@@ -1,3 +1,6 @@
+# Import lru_cache so the benchmark rules are built once
+from functools import lru_cache
+
 # Import pandas only if future benchmark transformations need tabular operations
 import pandas as pd
 
@@ -9,6 +12,7 @@ from kpi_engine import get_kpi_summary
 
 
 # Convert benchmark CSV into rules dictionary
+@lru_cache(maxsize=None)  # rules never change while the app runs; was rebuilt for every single value
 def build_benchmark_rules():
     # Load benchmark thresholds from warehouse_benchmarks.csv
     benchmarks_df = load_benchmarks()

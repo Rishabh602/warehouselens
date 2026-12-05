@@ -22,33 +22,38 @@ DEFAULT_MODEL = os.getenv("OPENROUTER_MODEL", "nvidia/nemotron-3.5-super-vl:free
 FALLBACK_MODEL = "openrouter/free"
 
 
-# Stop execution early if API key is missing
-if not OPENROUTER_API_KEY:
-    raise ValueError("OPENROUTER_API_KEY is missing. Please add it to your .env file.")
-
-
 # Create reusable client pointed at OpenRouter instead of OpenAI
+# ("missing" placeholder lets the dashboard load without a key; chat() then explains the problem)
 client = OpenAI(
     base_url="https://openrouter.ai/api/v1",
-    api_key=OPENROUTER_API_KEY
+    api_key=OPENROUTER_API_KEY or "missing",
+    # Free models sometimes stall; fail after 60s (one retry) instead of the SDK default of 10 minutes
+    timeout=60,
+    max_retries=1
 )
 
 
-# Generate response from the configured model
-def get_llm_response(prompt, model=None, temperature=0):
-    # Send user prompt to the chat completion API
+# Send a full conversation (and optionally the list of tools) and return the model's message
+def chat(messages, tools=None, model=None, temperature=0):
+    if not OPENROUTER_API_KEY:
+        raise ValueError("OPENROUTER_API_KEY is missing. Add it to .env (local) or Streamlit secrets (cloud).")
+
     response = client.chat.completions.create(
         model=model or DEFAULT_MODEL,
-        messages=[
-            {"role": "user", "content": prompt}
-        ],
+        messages=messages,
         temperature=temperature,
+        **({"tools": tools} if tools else {}),
         # OpenRouter-specific: try these models in order if one is rate-limited or down
         extra_body={"models": [model or DEFAULT_MODEL, FALLBACK_MODEL]}
     )
 
-    # Return only the text response
-    return response.choices[0].message.content
+    # The message holds either text (content) or tool requests (tool_calls)
+    return response.choices[0].message
+
+
+# Simple one-question helper
+def get_llm_response(prompt, model=None, temperature=0):
+    return chat([{"role": "user", "content": prompt}], model=model, temperature=temperature).content
 
 
 # Run quick test only when this file is executed directly

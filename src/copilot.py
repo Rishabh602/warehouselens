@@ -1,0 +1,156 @@
+# WarehouseLens copilot: the LLM decides which analysis tools to run, we run them,
+# and the LLM writes the answer using only the tool results ("function calling" / tool use).
+
+# json converts tool arguments/results between Python and text for the LLM
+import json
+
+# LLM call (OpenRouter)
+from llm_engine import chat
+
+# The analysis functions the LLM is allowed to call, by name
+from tool_engine import run_tool
+
+# Allowed KPI and hierarchy names (shared with the prompt configuration)
+from prompt_config import VALID_KPIS, VALID_GROUP_BY_FIELDS
+
+# Guardrail that blocks sensitive questions before they reach the LLM
+from quality_engine import validate_question
+
+# Benchmarks tell us, per KPI, whether higher or lower is better
+from data_loader import load_benchmarks
+
+
+# Stop after this many tool rounds so a confused model cannot loop forever
+MAX_ROUNDS = 4
+
+# Send at most this many rows of a table to the LLM (keeps prompts small and cheap)
+MAX_ROWS = 25
+
+
+# ---------- Tool descriptions the LLM reads to decide what to call ----------
+
+KPI = {"type": "string", "enum": VALID_KPIS}
+LEVEL = {"type": "string", "enum": VALID_GROUP_BY_FIELDS}
+COUNT = {"type": "integer", "description": "How many rows to return, default 5"}
+
+
+def tool(name, description, properties, required):
+    # OpenAI/OpenRouter tool format: name + description + JSON schema of the arguments
+    return {
+        "type": "function",
+        "function": {
+            "name": name,
+            "description": description,
+            "parameters": {"type": "object", "properties": properties, "required": required},
+        },
+    }
+
+
+TOOLS = [
+    tool("top_performers", "Entities with the HIGHEST average value of a KPI.",
+         {"kpi": KPI, "group_by": LEVEL, "n": COUNT}, ["kpi", "group_by", "n"]),
+    tool("bottom_performers", "Entities with the LOWEST average value of a KPI.",
+         {"kpi": KPI, "group_by": LEVEL, "n": COUNT}, ["kpi", "group_by", "n"]),
+    tool("compare_performance", "Average KPI values for specific named entities, e.g. DC003 and DC006.",
+         {"group_by": LEVEL, "selected_values": {"type": "array", "items": {"type": "string"}},
+          "kpis": {"type": "array", "items": KPI}}, ["group_by", "selected_values", "kpis"]),
+    tool("benchmark_summary", "Each entity's KPI average with benchmark status "
+         "(World Class / On Target / Warning / Critical) and gap to target.",
+         {"group_by": LEVEL, "kpi": KPI}, ["group_by", "kpi"]),
+    tool("at_risk_entities", "Only the entities in Warning or Critical status for a KPI.",
+         {"group_by": LEVEL, "kpi": KPI}, ["group_by", "kpi"]),
+    tool("anomaly_counts", "How many KPI benchmark breaches (anomalies) each entity has across all monitored KPIs. "
+         "Use for 'most anomalies / issues / risks / needs attention'.",
+         {"group_by": LEVEL}, ["group_by"]),
+    tool("priority_recommendations", "Recommended actions and owners for the most severe KPI breaches.",
+         {"group_by": LEVEL, "kpis": {"type": "array", "items": KPI}}, ["group_by", "kpis"]),
+    tool("kpi_trend", "Weekly average of a KPI over 2025, optionally one series per value of group_by. "
+         "Use for trend / over time / weekly questions.",
+         {"kpi": KPI, "group_by": LEVEL}, ["kpi"]),
+    tool("search_sop", "Search the Operations SOP, KPI Handbook, Benchmark Guide and Performance Investigation Guide. "
+         "Use for definitions, thresholds, policies and recommended procedures.",
+         {"query": {"type": "string"}}, ["query"]),
+]
+
+
+# ---------- Instructions for the LLM ----------
+
+def build_system_prompt():
+    # Tell the model which direction is "good" for each KPI, straight from the benchmark file
+    benchmarks = load_benchmarks()
+    higher = ", ".join(benchmarks.loc[benchmarks["Direction"] == "Higher is better", "KPI"])
+    lower = ", ".join(benchmarks.loc[benchmarks["Direction"] == "Lower is better", "KPI"])
+
+    return f"""You are WarehouseLens, an analytics copilot for warehouse operations leaders.
+
+Rules:
+- Get every number from a tool. Never invent or estimate figures. If a tool returns nothing, say so.
+- Hierarchy levels: warehouses/DCs = DC_ID, managers = DC_Manager, team leaders = Team_Leader,
+  teams = Team, shifts = Shift, employees = Employee_ID, plus Country and Region.
+- Best/worst depends on KPI direction. Higher is better: {higher}. Lower is better: {lower}.
+  Example: worst overtime = highest Overtime_pct = top_performers.
+- For definitions, thresholds, policies or procedures call search_sop and name the source file.
+- Only answer questions about warehouse operations and this data; politely decline anything else.
+
+Answer format: a direct 1-2 sentence answer, then the key numbers (1 decimal), then recommended
+next steps if relevant. Under 150 words. Use the exact entity IDs from the data."""
+
+
+SYSTEM_PROMPT = build_system_prompt()
+
+
+# ---------- The tool-calling loop ----------
+
+def shorten(result):
+    # Round numbers and cap rows before sending a table to the LLM
+    if not isinstance(result, list):
+        return result
+    rows = [{k: round(v, 2) if isinstance(v, float) else v for k, v in row.items()} for row in result[:MAX_ROWS]]
+    if len(result) > MAX_ROWS:
+        return {"rows": rows, "note": f"showing first {MAX_ROWS} of {len(result)} rows"}
+    return rows
+
+
+def ask_copilot(question, history=None):
+    # 1. Guardrail first: blocked questions never reach the LLM
+    check = validate_question(question)
+    if not check["is_valid"]:
+        return {"answer": f"I can't help with that request. ({check['reason']})", "steps": []}
+
+    # 2. Conversation = instructions + recent chat (for follow-ups like "compare that with…") + question
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}, *(history or []), {"role": "user", "content": question}]
+    steps = []
+
+    for _ in range(MAX_ROUNDS):
+        # 3. Ask the LLM: it either answers in text or asks us to run tools
+        message = chat(messages, tools=TOOLS)
+        if not message.tool_calls:
+            if (message.content or "").strip():
+                return {"answer": message.content, "steps": steps}
+            # Free models occasionally reply with nothing: ask once more for the written answer
+            messages.append({"role": "user", "content": "Please write the final answer now, using the tool results above."})
+            continue
+
+        # 4. Run each requested tool and give the result back to the LLM
+        messages.append(message.model_dump(exclude_none=True))
+        for call in message.tool_calls:
+            name, args = call.function.name, {}
+            try:
+                args = json.loads(call.function.arguments or "{}")
+                result = run_tool(name, **args)
+            except Exception as error:
+                # Tell the model what went wrong so it can correct its arguments next round
+                result = {"error": str(error)}
+            steps.append({"tool": name, "args": args, "result": result})
+            messages.append({"role": "tool", "tool_call_id": call.id,
+                             "content": json.dumps(shorten(result), default=str)})
+
+    return {"answer": "I could not complete the analysis in a few steps. Please rephrase the question.", "steps": steps}
+
+
+# Run quick test only when this file is executed directly
+if __name__ == "__main__":
+    reply = ask_copilot("Which 3 warehouses have the worst overtime?")
+    for step in reply["steps"]:
+        print("TOOL:", step["tool"], step["args"])
+    print("\nANSWER:\n", reply["answer"])

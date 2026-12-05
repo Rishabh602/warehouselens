@@ -95,6 +95,16 @@ def compare_performance(group_by, selected_values, kpis):
     return result
 
 
+# Weekly average of one KPI, optionally split by a hierarchy level (e.g. one line per shift)
+def get_kpi_trend(kpi, group_by=None):
+    df = load_kpi_data()
+    columns = ["Week"] + ([group_by] if group_by else [])
+    validate_columns(df, columns + [kpi])
+
+    # Week values are "WK01".."WK52", so sorting the text sorts the weeks correctly
+    return df.groupby(columns)[kpi].mean().reset_index().sort_values(columns)
+
+
 # Run quick tests only when this file is executed directly
 if __name__ == "__main__":
     # Show available numeric KPI columns

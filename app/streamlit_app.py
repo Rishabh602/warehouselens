@@ -3,6 +3,7 @@ import sys
 import os
 from dotenv import load_dotenv
 import plotly.express as px
+import pandas as pd
 
 
 # -----------------------------
@@ -22,25 +23,16 @@ sys.path.insert(0, src_path)
 # Import project engines
 # -----------------------------
 
-from question_parser import parse_question
+from copilot import ask_copilot
 from data_loader import load_kpi_data
 
 from kpi_engine import (
-    get_kpi_summary,
     get_top_performers,
     get_bottom_performers
 )
 
 from benchmark_engine import benchmark_kpi_summary
 
-from anomaly_engine import (
-    get_anomaly_counts,
-    ANOMALY_KPIS
-)
-
-from recommendation_engine import get_priority_recommendations
-from summary_engine import generate_executive_summary
-from rag_engine import retrieve_context
 
 from visualization_engine import (
     create_top_performer_chart,
@@ -361,13 +353,13 @@ st.info(
     """
     Examples:
 
-    • Show top 5 employees by ReplenishmentRate
+    • Which 3 warehouses have the worst overtime?
+
+    • Why is DC003 underperforming?
+
+    • What is the acceptable idle time threshold?
 
     • Show overtime trend across shifts
-
-    • Tell 3 lowest performing warehouses by PickRate
-
-    • Which team leader has the most anomalies?
     """
 )
 
@@ -379,21 +371,21 @@ if "selected_question" not in st.session_state:
 col1, col2, col3 = st.columns(3)
 
 with col1:
-    if st.button("Top 5 Employees by ReplenishmentRate"):
+    if st.button("Worst Warehouses by Overtime"):
         st.session_state.selected_question = (
-            "Show top 5 employees by ReplenishmentRate"
+            "Which 3 warehouses have the worst overtime?"
         )
 
 with col2:
-    if st.button("Overtime Trend Across Shifts"):
+    if st.button("Why is DC003 Underperforming?"):
         st.session_state.selected_question = (
-            "Show overtime trend across shifts"
+            "Why is DC003 underperforming?"
         )
 
 with col3:
-    if st.button("Lowest Warehouses by PickRate"):
+    if st.button("Idle Time Threshold (SOP)"):
         st.session_state.selected_question = (
-            "Tell 3 lowest performing warehouses by PickRate"
+            "What is the acceptable idle time threshold?"
         )
 
 
@@ -412,6 +404,39 @@ if "chat_history" not in st.session_state:
 # Run copilot
 # -----------------------------
 
+# Recent turns sent to the LLM so follow-up questions ("compare that with...") work
+if "llm_history" not in st.session_state:
+    st.session_state.llm_history = []
+
+
+# Draw a chart for a tool result when the result suits one
+def show_chart(step):
+    tool, args, result = step["tool"], step["args"], step["result"]
+    data = pd.DataFrame(result) if isinstance(result, list) and result else None
+
+    if data is not None and tool in ("top_performers", "bottom_performers"):
+        st.plotly_chart(create_top_performer_chart(data, args["group_by"], args["kpi"], len(data))
+                        .update_layout(title=f"{args['kpi']} by {args['group_by']}"), use_container_width=True)
+    elif data is not None and tool == "kpi_trend":
+        st.plotly_chart(px.line(data, x="Week", y=args["kpi"], color=args.get("group_by"), markers=True,
+                                title=f"{args['kpi']} weekly trend"), use_container_width=True)
+    elif data is not None and tool == "anomaly_counts":
+        st.plotly_chart(px.bar(data.head(10), x=args["group_by"], y="Anomaly_Count", text="Anomaly_Count",
+                               title=f"Anomalies by {args['group_by']}"), use_container_width=True)
+
+
+# List every tool the copilot ran, with its arguments and the data it returned
+def show_data(steps):
+    with st.expander(f"Data behind the answer ({len(steps)} tool calls)"):
+        for step in steps:
+            arguments = ", ".join(f"{key}={value}" for key, value in step["args"].items())
+            st.markdown(f"**{step['tool']}**({arguments})")
+            if isinstance(step["result"], list) and step["result"]:
+                st.dataframe(pd.DataFrame(step["result"]), use_container_width=True)
+            else:
+                st.write(step["result"])
+
+
 if st.button("Ask Copilot"):
 
     if question.strip() == "":
@@ -419,223 +444,34 @@ if st.button("Ask Copilot"):
 
     else:
 
-        with st.spinner("Analyzing warehouse KPIs and retrieving operational guidance..."):
+        with st.spinner("The copilot is choosing the analysis and reading the data..."):
+            try:
+                reply = ask_copilot(question, history=st.session_state.llm_history[-6:])
+            except Exception as error:
+                # Type only: provider error texts can contain account details
+                st.error(f"The AI model is not available right now ({type(error).__name__}). "
+                         "Free models are sometimes busy - please try again in a minute.")
+                st.stop()
 
-            parsed_question = parse_question(
-                question=question,
-                default_kpi=kpi,
-                default_group_by=group_by,
-                default_n=n
-            )
+        st.subheader("AI Answer")
+        st.markdown(reply["answer"])
 
-            selected_kpi = parsed_question["kpi"]
-            selected_group_by = parsed_question["group_by"]
-            selected_n = parsed_question["n"]
-            intent = parsed_question["intent"]
-            ranking_type = parsed_question["ranking_type"]
+        if reply["steps"]:
+            st.subheader("How the copilot got this")
+            for step in reply["steps"]:
+                show_chart(step)
+            show_data(reply["steps"])
 
-            question_lower = question.lower()
-
-            if (
-                "trend" in question_lower
-                or "weekly" in question_lower
-                or "week" in question_lower
-                or "over time" in question_lower
-                or "time series" in question_lower
-            ):
-                intent = "trend"
-
-            rag_context = retrieve_context(
-                question=question,
-                k=3
-            )
-
-            if intent == "trend":
-
-                if week_column is None:
-                    answer_text = (
-                        "I understood this as a trend question, but the dataset does not contain "
-                        "a Week or Week_Number column."
-                    )
-
-                    st.subheader("AI Answer")
-                    st.write(answer_text)
-
-                else:
-                    trend_df = (
-                        df
-                        .groupby([week_column, selected_group_by])[selected_kpi]
-                        .mean()
-                        .reset_index()
-                        .sort_values(week_column)
-                    )
-
-                    fig = px.line(
-                        trend_df,
-                        x=week_column,
-                        y=selected_kpi,
-                        color=selected_group_by,
-                        markers=True,
-                        title=f"{selected_kpi} Weekly Trend by {selected_group_by}"
-                    )
-
-                    answer_text = (
-                        f"Weekly trend analysis completed for **{selected_kpi}** across "
-                        f"**{selected_group_by}**. The chart below shows how the KPI moved over time."
-                    )
-
-                    st.subheader("AI Answer")
-                    st.write(answer_text)
-
-                    st.subheader("Analysis Chart")
-                    st.plotly_chart(
-                        fig,
-                        use_container_width=True,
-                        key=f"copilot_trend_{selected_kpi}_{selected_group_by}_{selected_n}"
-                    )
-
-                    st.subheader("Analysis Data")
-                    st.dataframe(trend_df, use_container_width=True)
-
-            elif intent == "ranking":
-
-                if ranking_type == "bottom":
-                    result_df = get_bottom_performers(
-                        kpi=selected_kpi,
-                        group_by=selected_group_by,
-                        n=selected_n
-                    )
-
-                    fig = create_bottom_performer_chart(
-                        bottom_df=result_df,
-                        group_by=selected_group_by,
-                        kpi=selected_kpi,
-                        n=selected_n
-                    )
-
-                    answer_text = (
-                        f"Bottom {selected_n} ranking completed for **{selected_kpi}** "
-                        f"at **{selected_group_by}** level."
-                    )
-
-                else:
-                    result_df = get_top_performers(
-                        kpi=selected_kpi,
-                        group_by=selected_group_by,
-                        n=selected_n
-                    )
-
-                    fig = create_top_performer_chart(
-                        top_df=result_df,
-                        group_by=selected_group_by,
-                        kpi=selected_kpi,
-                        n=selected_n
-                    )
-
-                    answer_text = (
-                        f"Top {selected_n} ranking completed for **{selected_kpi}** "
-                        f"at **{selected_group_by}** level."
-                    )
-
-                st.subheader("AI Answer")
-                st.write(answer_text)
-
-                st.subheader("Analysis Chart")
-                st.plotly_chart(
-                    fig,
-                    use_container_width=True,
-                    key=f"copilot_ranking_{selected_kpi}_{selected_group_by}_{ranking_type}_{selected_n}"
-                )
-                st.subheader("Analysis Data")
-                st.dataframe(result_df, use_container_width=True)
-
-
-            elif intent == "anomaly":
-
-                anomaly_counts = get_anomaly_counts(
-                    group_by=selected_group_by,
-                    kpis=ANOMALY_KPIS
-                )
-
-                anomaly_col = anomaly_counts.columns[-1]
-
-                fig = px.bar(
-                    anomaly_counts.head(selected_n),
-                    x=selected_group_by,
-                    y=anomaly_col,
-                    text=anomaly_col,
-                    title=f"Top {selected_n} Anomaly Counts by {selected_group_by}"
-                )
-
-                answer_text = (
-                    f"Anomaly analysis completed for **{selected_group_by}**. "
-                    f"The chart below shows the groups with the highest anomaly counts."
-                )
-
-                st.subheader("AI Answer")
-                st.write(answer_text)
-
-                st.subheader("Analysis Chart")
-                st.plotly_chart(
-                    fig,
-                    use_container_width=True,
-                    key=f"copilot_anomaly_{selected_group_by}_{selected_n}"
-                )
-
-                with st.expander("View Anomaly Data"):
-                    st.dataframe(anomaly_counts, use_container_width=True)
-
-
-            elif intent == "recommendation":
-
-                recommendations = get_priority_recommendations(
-                    group_by=selected_group_by,
-                    kpis=ANOMALY_KPIS
-                )
-
-                answer_text = (
-                    f"Recommendation analysis completed for **{selected_group_by}**. "
-                    f"The table below shows prioritized management actions."
-                )
-
-                st.subheader("AI Answer")
-                st.write(answer_text)
-
-                st.subheader("Recommended Management Actions")
-                st.dataframe(recommendations, use_container_width=True)
-
-
-            else:
-
-                answer_text = (
-                    "I understood the question, but this analysis type is not fully connected yet."
-                )
-
-                st.subheader("AI Answer")
-                st.write(answer_text)
-
-
-            st.subheader("Knowledge Base Recommendation")
-            st.write(rag_context)
-
-            recommendations = get_priority_recommendations(
-                group_by=selected_group_by,
-                kpis=[selected_kpi]
-            )
-
-            st.dataframe(
-                recommendations,
-                use_container_width=True
-            )
-            st.success(
-            f"Analysis completed successfully for {selected_kpi}"
-            )
-            st.session_state.chat_history.append(
-                {
-                    "question": question,
-                    "answer": answer_text
-                }
-            )
+        st.session_state.llm_history += [
+            {"role": "user", "content": question},
+            {"role": "assistant", "content": reply["answer"] or ""}
+        ]
+        st.session_state.chat_history.append(
+            {
+                "question": question,
+                "answer": reply["answer"]
+            }
+        )
 
 
 # -----------------------------

@@ -4,8 +4,15 @@ from kpi_engine import (
     get_kpi_summary,
     get_top_performers,
     get_bottom_performers,
-    compare_performance
+    compare_performance,
+    get_kpi_trend
 )
+
+# Import Anomaly Engine function and the list of KPIs it checks
+from anomaly_engine import get_anomaly_counts, ANOMALY_KPIS
+
+# Import SOP search (RAG retrieval)
+from rag_engine import retrieve_context
 
 # Import Benchmark Engine functions
 from benchmark_engine import (
@@ -86,8 +93,26 @@ def priority_recommendations_tool(group_by, kpis):
     return result.to_dict(orient="records")
 
 
+# Tool: weekly trend of a KPI, optionally one line per hierarchy value
+def kpi_trend_tool(kpi, group_by=None):
+    return get_kpi_trend(kpi=kpi, group_by=group_by).to_dict(orient="records")
+
+
+# Tool: number of benchmark breaches (anomalies) per entity across all monitored KPIs
+def anomaly_counts_tool(group_by):
+    return get_anomaly_counts(group_by=group_by, kpis=ANOMALY_KPIS).to_dict(orient="records")
+
+
+# Tool: search the SOP / KPI handbook PDFs and return the most relevant passages
+def search_sop_tool(query):
+    return retrieve_context(question=query, k=3)
+
+
 # Central registry of all callable tools
 TOOL_REGISTRY = {
+    "kpi_trend": kpi_trend_tool,
+    "anomaly_counts": anomaly_counts_tool,
+    "search_sop": search_sop_tool,
     "available_kpis": available_kpis_tool,
     "kpi_summary": kpi_summary_tool,
     "top_performers": top_performers_tool,

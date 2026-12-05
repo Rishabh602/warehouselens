@@ -4,6 +4,9 @@ import pandas as pd
 # Import Path for platform-independent file paths
 from pathlib import Path
 
+# Import lru_cache to keep each file in memory after the first read
+from functools import lru_cache
+
 
 # Get project root folder (AI Journey)
 BASE_DIR = Path(__file__).resolve().parents[1]
@@ -12,39 +15,50 @@ BASE_DIR = Path(__file__).resolve().parents[1]
 DATA_DIR = BASE_DIR / "datasets"
 
 
+# Read each CSV from disk only once; every caller gets its own copy, so one caller
+# changing its table can never affect another
+@lru_cache(maxsize=None)
+def _read_csv(file_name):
+    return pd.read_csv(DATA_DIR / file_name)
+
+
+def read_dataset(file_name):
+    return _read_csv(file_name).copy()
+
+
 # Load warehouse KPI fact table
 def load_kpi_data():
-    return pd.read_csv(DATA_DIR / "warehouse_kpi_data.csv")
+    return read_dataset("warehouse_kpi_data.csv")
 
 
 # Load employee hierarchy
 def load_employee_hierarchy():
-    return pd.read_csv(DATA_DIR / "employee_hierarchy.csv")
+    return read_dataset("employee_hierarchy.csv")
 
 
 # Load warehouse metadata
 def load_warehouse_master():
-    return pd.read_csv(DATA_DIR / "warehouse_master.csv")
+    return read_dataset("warehouse_master.csv")
 
 
 # Load KPI benchmark thresholds
 def load_benchmarks():
-    return pd.read_csv(DATA_DIR / "warehouse_benchmarks.csv")
+    return read_dataset("warehouse_benchmarks.csv")
 
 
 # Load recommendation rules
 def load_recommendation_rules():
-    return pd.read_csv(DATA_DIR / "recommendation_rules.csv")
+    return read_dataset("recommendation_rules.csv")
 
 
 # Load KPI descriptions and metadata
 def load_data_dictionary():
-    return pd.read_csv(DATA_DIR / "data_dictionary.csv")
+    return read_dataset("data_dictionary.csv")
 
 
 # Load sample business questions for testing and demos
 def load_demo_questions():
-    return pd.read_csv(DATA_DIR / "demo_questions.csv")
+    return read_dataset("demo_questions.csv")
 
 
 # Load every dataset into one dictionary
