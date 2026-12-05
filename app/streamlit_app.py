@@ -53,7 +53,7 @@ load_dotenv()
 # -----------------------------
 
 st.set_page_config(
-    page_title="GenAI Warehouse Operations Copilot",
+    page_title="WarehouseLens - A GenAI copilot",
     layout="wide"
 )
 
@@ -65,7 +65,7 @@ st.set_page_config(
 col1, col2 = st.columns([5, 1])
 
 with col1:
-    st.title("GenAI Warehouse Operations Copilot")
+    st.title("WarehouseLens - A GenAI copilot")
 
 with col2:
     st.markdown(
