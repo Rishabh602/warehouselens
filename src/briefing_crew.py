@@ -123,7 +123,8 @@ def run_briefing(dc_id):
     write = Task(
         description=f"Write the briefing for {dc_id}: a 2-sentence summary, the top problems with their numbers "
                     "in the order the analyst gave them, "
-                    "then actions with owners and source PDFs. Under 220 words. Use the exact KPI names and numbers.",
+                    "then actions with owners and source PDFs. Use ONLY actions the SOP Advisor found; if it found "
+                    "none for a KPI, write 'No SOP guidance found'. Under 220 words. Use the exact KPI names and numbers.",
         expected_output="A markdown briefing under 220 words.",
         agent=writer, context=[analyse, advise])
 

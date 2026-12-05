@@ -4,6 +4,9 @@ from pathlib import Path
 # Import lru_cache so the vector store is loaded once, not on every question
 from functools import lru_cache
 
+# Import threading so only one thread builds the index at a time
+import threading
+
 # Import PDF loader for reading PDF knowledge-base files
 from langchain_community.document_loaders import PyPDFLoader
 
@@ -114,24 +117,31 @@ def build_vector_store():
     return vector_store
 
 
+# Only one thread may build or open the index at a time. Without this, two searches at the same moment
+# on a fresh deploy (the CrewAI briefing does that) both built it, one deleted the other's work, and the
+# index stayed EMPTY: every SOP answer then failed until the next restart.
+_INDEX_LOCK = threading.Lock()
+
+
 # Load ChromaDB, building it first if it does not exist yet (e.g. fresh Streamlit Cloud deploy)
 @lru_cache(maxsize=1)
 def load_vector_store():
-    # vector_db/ is not in git, so the first run has to build it
-    if not VECTOR_DB_DIR.exists():
-        return build_vector_store()
+    with _INDEX_LOCK:
+        # vector_db/ is not in git, so the first run has to build it
+        if not VECTOR_DB_DIR.exists():
+            return build_vector_store()
 
-    # Create local embedding model
-    embeddings = LocalEmbeddings()
+        # Load saved ChromaDB folder with the local embedding model
+        vector_store = Chroma(
+            persist_directory=str(VECTOR_DB_DIR),
+            embedding_function=LocalEmbeddings()
+        )
 
-    # Load saved ChromaDB folder
-    vector_store = Chroma(
-        persist_directory=str(VECTOR_DB_DIR),
-        embedding_function=embeddings
-    )
+        # Self-repair: an index left empty by an interrupted build is rebuilt
+        if vector_store._collection.count() == 0:
+            return build_vector_store()
 
-    # Return vector store
-    return vector_store
+        return vector_store
 
 
 # Retrieve relevant PDF context for a user question
