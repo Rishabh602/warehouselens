@@ -70,7 +70,8 @@ TOOLS = [
          "Use for trend / over time / weekly questions.",
          {"kpi": KPI, "group_by": LEVEL}, ["kpi"]),
     tool("search_sop", "Search the Operations SOP, KPI Handbook, Benchmark Guide and Performance Investigation Guide. "
-         "Use for definitions, thresholds, policies and recommended procedures.",
+         "ALWAYS call this for what a KPI means or measures, targets and thresholds, escalation, owners, "
+         "policies and procedures. Never answer those from general knowledge.",
          {"query": {"type": "string"}}, ["query"]),
 ]
 
@@ -91,7 +92,9 @@ Rules:
   teams = Team, shifts = Shift, employees = Employee_ID, plus Country and Region.
 - KPI direction - higher is better: {higher}. Lower is better: {lower}.
   For rankings use best_performers / worst_performers: they already apply the direction.
-- For definitions, thresholds, policies or procedures call search_sop and name the source file.
+- For definitions, thresholds, escalation, owners, policies or procedures ALWAYS call search_sop first,
+  answer from its passages and name the source file. Do not answer these from general knowledge and
+  do not ask the user whether to search - just search.
 - Only answer questions about warehouse operations and this data; politely decline anything else.
 
 Answer format: a direct 1-2 sentence answer, then the key numbers (1 decimal), then recommended

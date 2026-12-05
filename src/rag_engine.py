@@ -98,6 +98,11 @@ def build_vector_store():
     # Split documents into chunks
     chunks = chunk_documents(documents)
 
+    # Empty the old index first: Chroma ADDS to an existing one, so rebuilding used to store every chunk twice
+    # (deleting through Chroma, because Windows locks the folder while the database is open)
+    if VECTOR_DB_DIR.exists():
+        Chroma(persist_directory=str(VECTOR_DB_DIR), embedding_function=LocalEmbeddings()).delete_collection()
+
     # Create vector database from chunks (Chroma saves to disk automatically)
     vector_store = Chroma.from_documents(
         documents=chunks,

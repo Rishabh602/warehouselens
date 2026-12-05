@@ -87,7 +87,8 @@ def anomaly_counts_tool(group_by):
 
 # Tool: search the SOP / KPI handbook PDFs and return the most relevant passages
 def search_sop_tool(query):
-    return retrieve_context(question=query, k=3)
+    # 5, not 3: the Benchmark Guide repeats the same rule text per KPI and can fill the first places
+    return retrieve_context(question=query, k=5)
 
 
 # Central registry of all callable tools

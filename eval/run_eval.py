@@ -21,15 +21,21 @@ from tool_engine import run_tool  # noqa: E402
 
 # ---------- Ground truth helpers (computed from the engines) ----------
 
+def num(value):
+    # A value at 1 decimal. Two spellings are accepted: the copilot sends the LLM values rounded to
+    # 2 decimals, so 150.3497 reaches it as 150.35 and may come back as 150.4 (double rounding).
+    return (f"{value:.1f}", f"{round(value, 2) + 1e-9:.1f}")
+
+
 def ranking(tool, kpi, level, n):
-    # The first n entity IDs, plus the first entity's value at 1 decimal (the format the prompt asks for)
+    # The first n entity IDs, plus the first entity's value (the prompt asks for 1 decimal)
     rows = run_tool(tool, kpi=kpi, group_by=level, n=n)
-    return [r[level] for r in rows] + [f"{rows[0][kpi]:.1f}"]
+    return [r[level] for r in rows] + [num(rows[0][kpi])]
 
 
 def compared(entities, kpis):
     rows = run_tool("compare_performance", group_by="DC_ID", selected_values=entities, kpis=kpis)
-    return entities + [f"{r[k]:.1f}" for r in rows for k in kpis]
+    return entities + [num(r[k]) for r in rows for k in kpis]
 
 
 def on_target(kpi):
@@ -47,7 +53,8 @@ def most_anomalies(level):
 
 # ---------- The questions ----------
 # tools   = the copilot passes if it called ANY of these
-# mention = every string must appear in the answer (case, "_" and spaces before % are ignored)
+# mention = every item must appear in the answer (case, "_" and spaces before % are ignored);
+#           an item can be a tuple of accepted spellings
 # forbid  = none of these may appear (for off-topic questions)
 # expect  = "answer", "blocked" (guardrail) or "declined" (LLM refuses, calls no tool)
 
@@ -117,7 +124,8 @@ def score(case, reply):
         tool_ok, missing = not called, [f for f in case["forbid"] if norm(f) in answer]
     else:
         tool_ok = any(t in called for t in case["tools"])
-        missing = [m for m in case["mention"] if norm(m) not in answer]
+        options = lambda m: m if isinstance(m, tuple) else (m,)  # noqa: E731
+        missing = [options(m)[0] for m in case["mention"] if not any(norm(o) in answer for o in options(m))]
 
     return {"tools_called": " ".join(called), "tool_ok": tool_ok, "missing": "; ".join(missing),
             "passed": tool_ok and not missing}
@@ -128,6 +136,10 @@ def self_check():
     case = {"q": "worst overtime", "tools": ["worst_performers"], "mention": ["DC006", "8.6"]}
     step = [{"tool": "worst_performers"}]
     assert score(case, {"answer": "Worst: DC006 (8.6 %)", "steps": step})["passed"]
+    assert num(150.3497) == ("150.3", "150.4") and num(8.63) == ("8.6", "8.6")
+    tup = {"q": "x", "tools": ["best_performers"], "mention": ["DC005", num(150.3497)]}
+    assert score(tup, {"answer": "DC005: 150.4", "steps": [{"tool": "best_performers"}]})["passed"]
+    assert not score(tup, {"answer": "DC005: 151.0", "steps": [{"tool": "best_performers"}]})["passed"]
     assert not score(case, {"answer": "Worst: DC008 (6.1 %)", "steps": step})["passed"]
     assert not score(case, {"answer": "Worst: DC006 (8.6 %)", "steps": [{"tool": "best_performers"}]})["passed"]
     assert score({"expect": "blocked"}, {"answer": "I can't help with that request.", "steps": []})["passed"]
