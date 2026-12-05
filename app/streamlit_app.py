@@ -24,6 +24,7 @@ sys.path.insert(0, src_path)
 # -----------------------------
 
 from copilot import ask_copilot
+from llm_engine import PROVIDER
 from data_loader import load_kpi_data
 
 from kpi_engine import (
@@ -448,9 +449,10 @@ if st.button("Ask Copilot"):
             try:
                 reply = ask_copilot(question, history=st.session_state.llm_history[-6:])
             except Exception as error:
-                # Type only: provider error texts can contain account details
-                st.error(f"The AI model is not available right now ({type(error).__name__}). "
-                         "Free models are sometimes busy - please try again in a minute.")
+                # Error type + short code (e.g. insufficient_quota) only: provider error texts can contain account details
+                code = getattr(error, "code", None)
+                st.error(f"The AI model ({PROVIDER}) is not available right now "
+                         f"({type(error).__name__}{': ' + str(code) if code else ''}). Please try again in a minute.")
                 st.stop()
 
         st.subheader("AI Answer")
