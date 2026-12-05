@@ -14,6 +14,7 @@ from rag_engine import retrieve_context
 
 # Import Benchmark Engine functions
 from benchmark_engine import (
+    build_benchmark_rules,
     benchmark_kpi_summary,
     get_at_risk_entities
 )
@@ -24,18 +25,22 @@ from recommendation_engine import (
 )
 
 
-# Tool: return top N performers for selected KPI and level
-def top_performers_tool(kpi, group_by, n):
-    # Call KPI Engine and convert result to JSON-friendly records
-    result = get_top_performers(kpi=kpi, group_by=group_by, n=n)
-    return result.to_dict(orient="records")
+# Is a high value good for this KPI? Read from the benchmark file, not left to the LLM
+# (gpt-4o-mini answered "worst overtime" with the lowest overtime when it had to work this out itself)
+def higher_is_better(kpi):
+    return build_benchmark_rules().get(kpi, {}).get("comparison") != "lower"
 
 
-# Tool: return bottom N performers for selected KPI and level
-def bottom_performers_tool(kpi, group_by, n):
-    # Call KPI Engine and convert result to JSON-friendly records
-    result = get_bottom_performers(kpi=kpi, group_by=group_by, n=n)
-    return result.to_dict(orient="records")
+# Tool: the N BEST entities for a KPI (highest values, or lowest for lower-is-better KPIs)
+def best_performers_tool(kpi, group_by, n):
+    rank = get_top_performers if higher_is_better(kpi) else get_bottom_performers
+    return rank(kpi=kpi, group_by=group_by, n=n).to_dict(orient="records")
+
+
+# Tool: the N WORST entities for a KPI (lowest values, or highest for lower-is-better KPIs)
+def worst_performers_tool(kpi, group_by, n):
+    rank = get_bottom_performers if higher_is_better(kpi) else get_top_performers
+    return rank(kpi=kpi, group_by=group_by, n=n).to_dict(orient="records")
 
 
 # Tool: compare selected entities across selected KPIs
@@ -90,8 +95,8 @@ TOOL_REGISTRY = {
     "kpi_trend": kpi_trend_tool,
     "anomaly_counts": anomaly_counts_tool,
     "search_sop": search_sop_tool,
-    "top_performers": top_performers_tool,
-    "bottom_performers": bottom_performers_tool,
+    "best_performers": best_performers_tool,
+    "worst_performers": worst_performers_tool,
     "compare_performance": compare_performance_tool,
     "benchmark_summary": benchmark_summary_tool,
     "at_risk_entities": at_risk_entities_tool,
@@ -114,14 +119,17 @@ def run_tool(tool_name, **kwargs):
 
 # Run quick tests only when this file is executed directly
 if __name__ == "__main__":
-    # Test KPI top performers tool
-    print("\nTop 5 employees by PickRate:")
-    print(run_tool(
-        "top_performers",
-        kpi="PickRate",
-        group_by="Employee_ID",
-        n=5
-    ))
+    # Test direction-aware ranking: worst overtime must be the HIGHEST Overtime_pct
+    worst = run_tool("worst_performers", kpi="Overtime_pct", group_by="DC_ID", n=3)
+    best = run_tool("best_performers", kpi="Overtime_pct", group_by="DC_ID", n=3)
+    assert worst[0]["Overtime_pct"] > best[0]["Overtime_pct"], "worst overtime should be the highest"
+    print("Worst 3 DCs by overtime:", [(r["DC_ID"], round(r["Overtime_pct"], 1)) for r in worst])
+
+    # Higher-is-better KPI: best PickRate must be the HIGHEST
+    best_pick = run_tool("best_performers", kpi="PickRate", group_by="DC_ID", n=3)
+    worst_pick = run_tool("worst_performers", kpi="PickRate", group_by="DC_ID", n=3)
+    assert best_pick[0]["PickRate"] > worst_pick[0]["PickRate"], "best PickRate should be the highest"
+    print("Best 3 DCs by PickRate:", [(r["DC_ID"], round(r["PickRate"], 1)) for r in best_pick])
 
     # Test benchmark tool
     print("\nWarehouse PickRate benchmark:")

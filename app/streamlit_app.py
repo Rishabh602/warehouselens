@@ -415,7 +415,7 @@ def show_chart(step):
     tool, args, result = step["tool"], step["args"], step["result"]
     data = pd.DataFrame(result) if isinstance(result, list) and result else None
 
-    if data is not None and tool in ("top_performers", "bottom_performers"):
+    if data is not None and tool in ("best_performers", "worst_performers"):
         st.plotly_chart(create_top_performer_chart(data, args["group_by"], args["kpi"], len(data))
                         .update_layout(title=f"{args['kpi']} by {args['group_by']}"), use_container_width=True)
     elif data is not None and tool == "kpi_trend":

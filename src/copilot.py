@@ -47,9 +47,11 @@ def tool(name, description, properties, required):
 
 
 TOOLS = [
-    tool("top_performers", "Entities with the HIGHEST average value of a KPI.",
+    tool("best_performers", "The best entities for a KPI. KPI direction is already handled "
+         "(e.g. best overtime = lowest Overtime_pct). Use for best / top / highest-performing questions.",
          {"kpi": KPI, "group_by": LEVEL, "n": COUNT}, ["kpi", "group_by", "n"]),
-    tool("bottom_performers", "Entities with the LOWEST average value of a KPI.",
+    tool("worst_performers", "The worst entities for a KPI. KPI direction is already handled "
+         "(e.g. worst overtime = highest Overtime_pct). Use for worst / bottom / underperforming questions.",
          {"kpi": KPI, "group_by": LEVEL, "n": COUNT}, ["kpi", "group_by", "n"]),
     tool("compare_performance", "Average KPI values for specific named entities, e.g. DC003 and DC006.",
          {"group_by": LEVEL, "selected_values": {"type": "array", "items": {"type": "string"}},
@@ -87,8 +89,8 @@ Rules:
 - Get every number from a tool. Never invent or estimate figures. If a tool returns nothing, say so.
 - Hierarchy levels: warehouses/DCs = DC_ID, managers = DC_Manager, team leaders = Team_Leader,
   teams = Team, shifts = Shift, employees = Employee_ID, plus Country and Region.
-- Best/worst depends on KPI direction. Higher is better: {higher}. Lower is better: {lower}.
-  Example: worst overtime = highest Overtime_pct = top_performers.
+- KPI direction - higher is better: {higher}. Lower is better: {lower}.
+  For rankings use best_performers / worst_performers: they already apply the direction.
 - For definitions, thresholds, policies or procedures call search_sop and name the source file.
 - Only answer questions about warehouse operations and this data; politely decline anything else.
 
