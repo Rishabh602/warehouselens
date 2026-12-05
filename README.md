@@ -3,7 +3,7 @@
 Ask a warehouse question in plain English, such as *"Why is DC003 underperforming?"*. An LLM decides which analyses to run on the KPI data and SOP documents, the analyses run in Python, and the LLM writes an answer that uses only those results. Every answer shows the charts and data behind it.
 
 **Live demo (synthetic data):** [warehouselens.streamlit.app](https://warehouselens.streamlit.app)
-*The free hosting sleeps when idle. Click "wake up" and wait about 30 seconds. Answers take 5–30 seconds because the demo runs on free LLMs.*
+*The free hosting sleeps when idle. Click "wake up" and wait about 30 seconds. Answers take a few seconds while the copilot runs its analyses.*
 
 ---
 
@@ -28,7 +28,7 @@ Warehouse leaders track 13 KPIs across 12 distribution centres, managers, team l
 flowchart LR
     Q[User question] --> G{Guardrail}
     G -- blocked --> X[Polite refusal]
-    G --> L[LLM via OpenRouter]
+    G --> L["LLM (OpenAI or OpenRouter)"]
     L -- "tool call, e.g. top_performers(Overtime_pct, DC_ID, 3)" --> T[Tool registry]
     T --> E["Analytics engines (pandas)<br/>KPI · benchmark · anomaly · recommendation"]
     T --> R["SOP search (RAG)<br/>MiniLM embeddings + Chroma"]
@@ -46,19 +46,19 @@ flowchart LR
 Design choices:
 - **The LLM never calculates.** It chooses the analysis and explains the result, while pandas produces every figure, so the numbers are exact and can be traced.
 - **A plain tool-calling loop** (`src/copilot.py`, about 150 lines) instead of an agent framework. I explored both LangGraph and CrewAI in early prototypes, but one agent with 9 tools didn't need a framework.
-- **The model is a setting.** OpenRouter's OpenAI-compatible API is used with a free model and an automatic fallback, a 60-second timeout and one retry. Switching to Azure OpenAI or another provider means changing the `base_url` and the model name.
+- **The provider is a setting.** With `OPENAI_API_KEY` set, the app uses OpenAI `gpt-4o-mini`. Otherwise it uses free models through OpenRouter's OpenAI-compatible API, with an automatic fallback model. Both use one OpenAI SDK client with a 60-second timeout and one retry. Adding Azure OpenAI or another provider means changing the `base_url` and the model name.
 - **Local embeddings.** Chroma's built-in MiniLM model is free and private, and it runs the same way locally and in the cloud.
 
 ## Tech stack
 
-Python · OpenAI SDK (via OpenRouter) · function calling · RAG (LangChain loaders and splitters, ChromaDB, MiniLM embeddings) · pandas · Plotly · Streamlit
+Python · OpenAI SDK (OpenAI or OpenRouter) · function calling · RAG (LangChain loaders and splitters, ChromaDB, MiniLM embeddings) · pandas · Plotly · Streamlit
 
 ## Project structure
 
 ```
 app/streamlit_app.py        Web app: dashboard + "Ask the Copilot"
 src/copilot.py              Tool descriptions, system prompt, tool-calling loop
-src/llm_engine.py           OpenRouter client (model, fallback, timeout)
+src/llm_engine.py           LLM client: OpenAI or OpenRouter (model, fallback, timeout)
 src/tool_engine.py          Tool registry: engine functions exposed to the LLM
 src/kpi_engine.py           KPI averages, top/bottom, compare, weekly trend
 src/benchmark_engine.py     World Class / On Target / Warning / Critical vs thresholds
@@ -79,7 +79,7 @@ python -m venv .venv
 .venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 copy .env.example .env          # macOS/Linux: cp .env.example .env
-# add your free key from https://openrouter.ai/keys to .env
+# add an OpenAI key, or a free key from https://openrouter.ai/keys, to .env
 streamlit run app/streamlit_app.py
 ```
 

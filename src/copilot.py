@@ -4,7 +4,7 @@
 # json converts tool arguments/results between Python and text for the LLM
 import json
 
-# LLM call (OpenRouter)
+# LLM call (OpenAI or OpenRouter)
 from llm_engine import chat
 
 # The analysis functions the LLM is allowed to call, by name
