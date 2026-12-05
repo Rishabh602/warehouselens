@@ -116,6 +116,15 @@ def shorten(result):
     return rows
 
 
+def add_sources(answer, steps):
+    # The prompt asks the LLM to name the SOP file, but it sometimes forgets: if it named none, list them in code
+    files = sorted({line[len("Source: "):].strip() for step in steps if step["tool"] == "search_sop"
+                    for line in str(step["result"]).splitlines() if line.startswith("Source: ")})
+    if not files or ".pdf" in answer:
+        return answer
+    return f"{answer}\n\nSources searched: {', '.join(files)}"
+
+
 def ask_copilot(question, history=None):
     # 1. Guardrail first: blocked questions never reach the LLM
     check = validate_question(question)
@@ -131,7 +140,7 @@ def ask_copilot(question, history=None):
         message = chat(messages, tools=TOOLS)
         if not message.tool_calls:
             if (message.content or "").strip():
-                return {"answer": message.content, "steps": steps}
+                return {"answer": add_sources(message.content, steps), "steps": steps}
             # Free models occasionally reply with nothing: ask once more for the written answer
             messages.append({"role": "user", "content": "Please write the final answer now, using the tool results above."})
             continue

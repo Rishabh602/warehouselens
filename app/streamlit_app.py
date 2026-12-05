@@ -262,7 +262,7 @@ with viz_tab1:
 
         st.plotly_chart(
             fig_top,
-            use_container_width=True,
+            width="stretch",
             key="dashboard_top_chart"
         )
 
@@ -276,7 +276,7 @@ with viz_tab1:
 
         st.plotly_chart(
             fig_bottom,
-            use_container_width=True,
+            width="stretch",
             key="dashboard_bottom_chart"
         )
 
@@ -303,7 +303,7 @@ with viz_tab2:
 
         st.plotly_chart(
             fig_dashboard_trend,
-            use_container_width=True,
+            width="stretch",
             key="dashboard_weekly_trend_chart"
         )
 
@@ -327,7 +327,7 @@ with viz_tab3:
 
         st.plotly_chart(
             fig_benchmark,
-            use_container_width=True,
+            width="stretch",
             key="dashboard_benchmark_chart"
         )
 
@@ -417,13 +417,13 @@ def show_chart(step):
 
     if data is not None and tool in ("best_performers", "worst_performers"):
         st.plotly_chart(create_top_performer_chart(data, args["group_by"], args["kpi"], len(data))
-                        .update_layout(title=f"{args['kpi']} by {args['group_by']}"), use_container_width=True)
+                        .update_layout(title=f"{args['kpi']} by {args['group_by']}"), width="stretch")
     elif data is not None and tool == "kpi_trend":
         st.plotly_chart(px.line(data, x="Week", y=args["kpi"], color=args.get("group_by"), markers=True,
-                                title=f"{args['kpi']} weekly trend"), use_container_width=True)
+                                title=f"{args['kpi']} weekly trend"), width="stretch")
     elif data is not None and tool == "anomaly_counts":
         st.plotly_chart(px.bar(data.head(10), x=args["group_by"], y="Anomaly_Count", text="Anomaly_Count",
-                               title=f"Anomalies by {args['group_by']}"), use_container_width=True)
+                               title=f"Anomalies by {args['group_by']}"), width="stretch")
 
 
 # List every tool the copilot ran, with its arguments and the data it returned
@@ -433,7 +433,7 @@ def show_data(steps):
             arguments = ", ".join(f"{key}={value}" for key, value in step["args"].items())
             st.markdown(f"**{step['tool']}**({arguments})")
             if isinstance(step["result"], list) and step["result"]:
-                st.dataframe(pd.DataFrame(step["result"]), use_container_width=True)
+                st.dataframe(pd.DataFrame(step["result"]), width="stretch")
             else:
                 st.write(step["result"])
 

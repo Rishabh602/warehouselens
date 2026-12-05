@@ -68,8 +68,6 @@ src/rag_engine.py           PDF → chunks → embeddings → Chroma → retriev
 src/quality_engine.py       Guardrail
 src/data_loader.py          Cached CSV loading
 datasets/                   Synthetic KPI data (25,550 rows), benchmarks, rules, SOP PDFs
-notebooks/                  Early experiments (KPI framework, prompt testing). They import
-                            modules that have since been removed, so they don't run as-is.
 ```
 
 ## Run it locally
