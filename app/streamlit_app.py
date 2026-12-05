@@ -148,7 +148,7 @@ def load_data():
     return load_kpi_data()
 
 
-with st.spinner("Loading WarehouseGPT demo data..."):
+with st.spinner("Loading WarehouseLens demo data..."):
     df = load_data()
 
 
@@ -489,3 +489,39 @@ if st.session_state.chat_history:
             st.markdown(f"**Copilot:** {chat['answer']}")
             st.markdown("---")
 
+
+
+# -----------------------------
+# DC briefing (multi-agent, CrewAI)
+# -----------------------------
+
+st.subheader("DC Briefing (multi-agent)")
+st.write(
+    "Three AI agents write a one-page briefing for one warehouse: a Performance Analyst checks every KPI "
+    "against its benchmark, an SOP Advisor finds the recommended actions, and a Briefing Writer combines them. "
+    "All numbers come from Python, not from the AI."
+)
+
+dc_choice = st.selectbox("Warehouse", sorted(df["DC_ID"].unique()), key="briefing_dc")
+
+if st.button("Generate briefing"):
+    with st.spinner("Three agents are working on the briefing (about 30-40 seconds)..."):
+        try:
+            # Imported here: loading CrewAI takes ~15 s and the dashboard should not wait for it
+            from briefing_crew import run_briefing
+            briefing = run_briefing(dc_choice)
+        except Exception as error:
+            # Error type + short code only: provider error texts can contain account details
+            code = getattr(error, "code", None)
+            st.error(f"The briefing could not be generated ({type(error).__name__}{': ' + str(code) if code else ''}). "
+                     "Please try again in a minute.")
+            st.stop()
+
+    st.markdown(briefing["briefing"])
+    with st.expander("How the agents built it"):
+        for step in briefing["steps"]:
+            st.markdown(f"**{step['agent']}**")
+            st.markdown(step["output"])
+            st.markdown("---")
+        st.markdown("**KPI facts from Python (the only source of numbers)**")
+        st.dataframe(pd.DataFrame(briefing["facts"]), width="stretch")
