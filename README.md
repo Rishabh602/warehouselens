@@ -112,7 +112,3 @@ All data is **synthetic**: a 2025 fact table with one row per employee per day a
 - [ ] Time study: the same questions timed against the manual workflow (dashboard + SOP PDFs)
 - [x] Copilot loop on LangGraph (evaluation still 20/20) and a CrewAI multi-agent DC briefing
 - [ ] A single "entity overview" tool, so broad questions need fewer tool calls
-
-## Related project
-
-[LLM Trust Evaluation](https://github.com/Rishabh602/llm-trust-evaluation): would I approve an LLM for production? Four models, 45 synthetic business cases each (trust, policy, security incl. data leaks and prompt injection, reliability), scored by rules in code.
