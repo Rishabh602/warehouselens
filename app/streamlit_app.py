@@ -64,18 +64,8 @@ st.set_page_config(
 # Header
 # -----------------------------
 
-col1, col2 = st.columns([5, 1])
-
-with col1:
-    st.title("WarehouseLens - A GenAI copilot")
-
-with col2:
-    st.markdown(
-        "<div style='text-align: right; padding-top: 25px;'>"
-        "<i>Designed for demo purposes</i>"
-        "</div>",
-        unsafe_allow_html=True
-    )
+st.title("WarehouseLens - A GenAI copilot")
+st.caption("Demo only. All data and documents are synthetic. No official or personal data is used.")
 
 
 # -----------------------------
