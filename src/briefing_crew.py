@@ -19,6 +19,7 @@ from llm_engine import USE_OPENAI, API_KEY, BASE_URL, DEFAULT_MODEL
 
 # Exact KPI averages and benchmark classification
 from kpi_engine import get_kpi_summary
+from sop_causes import guidance_text
 from benchmark_engine import build_benchmark_rules, classify_kpi_value, calculate_gap_to_target
 
 # SOP search (RAG), same as the copilot's search_sop tool
@@ -33,7 +34,7 @@ def dc_kpi_status(dc_id):
     if row.empty:
         raise ValueError(f"Unknown DC_ID: {dc_id}")
     rules = build_benchmark_rules()
-    order = {"Critical": 0, "Warning": 1, "On Target": 2, "World Class": 3}
+    order = {"Critical": 0, "Warning": 1, "Off Target": 2, "On Target": 3, "World Class": 4}
     result = []
     for kpi in kpis:
         value = float(row.iloc[0][kpi])
@@ -44,7 +45,7 @@ def dc_kpi_status(dc_id):
                        "Gap_To_Target": None if gap is None else round(gap, 2),
                        "Severity": None if gap is None else round(abs(gap) / span, 2)})
     # Worst status first; within a status, the biggest severity first
-    return sorted(result, key=lambda r: (order.get(r["Status"], 4), -(r["Severity"] or 0)))
+    return sorted(result, key=lambda r: (order.get(r["Status"], 5), -(r["Severity"] or 0)))
 
 
 def dc_top_problems(dc_id, n=3):
@@ -52,7 +53,9 @@ def dc_top_problems(dc_id, n=3):
     # (When the analyst agent received all KPIs it re-ranked them by raw gap size and picked the wrong ones.)
     facts = dc_kpi_status(dc_id)
     problems = [f for f in facts if f["Status"] in ("Critical", "Warning")]
-    return {"dc": dc_id, "top_problems_most_severe_first": problems[:n],
+    # Say in words which side of target the value is on: the AI once called high labor hours "insufficient"
+    top = [{**f, "Position": "above target" if f["Gap_To_Target"] > 0 else "below target"} for f in problems[:n]]
+    return {"dc": dc_id, "top_problems_most_severe_first": top,
             "other_kpis_in_warning_or_critical": len(problems[n:]),
             "kpis_on_target_or_better": sum(f["Status"] in ("On Target", "World Class") for f in facts)}
 
@@ -108,7 +111,7 @@ def run_briefing(dc_id):
 
     analyse = Task(
         description=f"Call the DC KPI status tool for {dc_id}. Report its top problems in exactly the order "
-                    "given (it is already ranked by severity), with value, status and gap to target, and the counts. "
+                    "given (it is already ranked by severity), with value, status, position and gap to target, and the counts. "
                     "Do not re-rank and do not add other KPIs.",
         expected_output="The top problems in the given order with value, status and gap, plus the counts.",
         agent=analyst)
@@ -123,9 +126,10 @@ def run_briefing(dc_id):
     write = Task(
         description=f"Write the briefing for {dc_id}: a 2-sentence summary, the top problems with their numbers "
                     "in the order the analyst gave them, "
-                    "then actions with owners and source PDFs. Use ONLY actions the SOP Advisor found; if it found "
-                    "none for a KPI, write 'No SOP guidance found'. Under 220 words. Use the exact KPI names and numbers.",
-        expected_output="A markdown briefing under 220 words.",
+                    "and nothing else. Describe each problem as above or below target exactly as its Position says; "
+                    "never call a value insufficient, poor or elevated on your own. Do not write actions, owners or causes: the app adds them from the business "
+                    "rules. Under 150 words. Use the exact KPI names and numbers.",
+        expected_output="A markdown summary and problem list under 150 words.",
         agent=writer, context=[analyse, advise])
 
     crew = Crew(agents=[analyst, advisor, writer], tasks=[analyse, advise, write],
@@ -134,7 +138,12 @@ def run_briefing(dc_id):
 
     # Each agent's output, so the app can show how the briefing was built
     steps = [{"agent": task.agent.role, "output": task.output.raw} for task in (analyse, advise, write)]
-    return {"briefing": result.raw, "steps": steps, "facts": dc_kpi_status(dc_id)}
+    top = dc_top_problems(dc_id)["top_problems_most_severe_first"]
+    briefing = result.raw
+    if top:
+        briefing += ("\n\n**Actions (from business rules; causes from SOPs, not confirmed by data)**\n\n"
+                     + guidance_text(top))
+    return {"briefing": briefing, "steps": steps, "facts": dc_kpi_status(dc_id)}
 
 
 # Self-check when run directly: python src/briefing_crew.py

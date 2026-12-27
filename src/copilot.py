@@ -25,6 +25,7 @@ from quality_engine import validate_question
 
 # Benchmarks tell us, per KPI, whether higher or lower is better
 from data_loader import load_benchmarks
+from sop_causes import guidance_text
 
 
 # Stop after this many tool rounds so a confused model cannot loop forever
@@ -64,7 +65,7 @@ TOOLS = [
          {"group_by": LEVEL, "selected_values": {"type": "array", "items": {"type": "string"}},
           "kpis": {"type": "array", "items": KPI}}, ["group_by", "selected_values", "kpis"]),
     tool("benchmark_summary", "Each entity's KPI average with benchmark status "
-         "(World Class / On Target / Warning / Critical) and gap to target.",
+         "(World Class / On Target / Off Target / Warning / Critical) and gap to target.",
          {"group_by": LEVEL, "kpi": KPI}, ["group_by", "kpi"]),
     tool("at_risk_entities", "Only the entities in Warning or Critical status for a KPI.",
          {"group_by": LEVEL, "kpi": KPI}, ["group_by", "kpi"]),
@@ -75,7 +76,10 @@ TOOLS = [
          {"group_by": LEVEL, "kpis": {"type": "array", "items": KPI}}, ["group_by", "kpis"]),
     tool("kpi_trend", "Weekly average of a KPI over 2025, optionally one series per value of group_by. "
          "Use for trend / over time / weekly questions.",
-         {"kpi": KPI, "group_by": LEVEL}, ["kpi"]),
+         {"kpi": KPI, "group_by": LEVEL,
+          "value": {"type": "string", "description": "Only this entity, e.g. DC003 (needs group_by)"}}, ["kpi"]),
+    tool("investigate_dc", "The most severe KPI problems of ONE warehouse. ALWAYS use it for why / underperforming / "
+         "slow / problem / what to do questions about one warehouse.", {"dc_id": {"type": "string"}}, ["dc_id"]),
     tool("search_sop", "Search the Operations SOP, KPI Handbook, Benchmark Guide and Performance Investigation Guide. "
          "ALWAYS call this for what a KPI means or measures, targets and thresholds, escalation, owners, "
          "policies and procedures. Never answer those from general knowledge.",
@@ -99,6 +103,11 @@ Rules:
   teams = Team, shifts = Shift, employees = Employee_ID, plus Country and Region.
 - KPI direction - higher is better: {higher}. Lower is better: {lower}.
   For rankings use best_performers / worst_performers: they already apply the direction.
+  "Highest" and "lowest" mean the value. For a lower-is-better KPI, lowest = best_performers and
+  highest = worst_performers. For a higher-is-better KPI it is the other way round.
+- For why / problem questions about one warehouse call investigate_dc. Report its problems for that warehouse
+  only. Do not state causes, actions or owners yourself: the app adds them below your answer.
+- For "what actions" questions call priority_recommendations by DC_ID and name the affected warehouses.
 - For definitions, thresholds, escalation, owners, policies or procedures ALWAYS call search_sop first,
   answer from its passages and name the source file. Do not answer these from general knowledge and
   do not ask the user whether to search - just search.
@@ -117,10 +126,21 @@ def shorten(result):
     # Round numbers and cap rows before sending a table to the LLM
     if not isinstance(result, list):
         return result
-    rows = [{k: round(v, 2) if isinstance(v, float) else v for k, v in row.items()} for row in result[:MAX_ROWS]]
-    if len(result) > MAX_ROWS:
-        return {"rows": rows, "note": f"showing first {MAX_ROWS} of {len(result)} rows"}
+    # A weekly trend needs all 52 weeks, or the model says later weeks do not exist
+    limit = 700 if result and "Week" in result[0] else MAX_ROWS
+    rows = [{k: round(v, 2) if isinstance(v, float) else v for k, v in row.items()} for row in result[:limit]]
+    if len(result) > limit:
+        return {"rows": rows, "note": f"showing first {limit} of {len(result)} rows"}
     return rows
+
+
+def add_guidance(answer, steps):
+    # Causes, actions and owners for an investigated warehouse are written by code, not by the LLM
+    for step in steps:
+        if step["tool"] == "investigate_dc" and isinstance(step["result"], list) and step["result"]:
+            return (f"{answer}\n\n**What to check (actions from business rules; causes from SOPs, "
+                    f"not confirmed by data)**\n\n{guidance_text(step['result'])}")
+    return answer
 
 
 def add_sources(answer, steps):
@@ -162,7 +182,7 @@ def agent_node(state):
     if message.tool_calls:
         return {"messages": state["messages"] + [message.model_dump(exclude_none=True)], "rounds": rounds}
     if (message.content or "").strip():
-        return {"answer": add_sources(message.content, state["steps"]), "rounds": rounds}
+        return {"answer": add_guidance(add_sources(message.content, state["steps"]), state["steps"]), "rounds": rounds}
     # Free models occasionally reply with nothing: ask once more for the written answer
     nudge = {"role": "user", "content": "Please write the final answer now, using the tool results above."}
     return {"messages": state["messages"] + [nudge], "rounds": rounds}

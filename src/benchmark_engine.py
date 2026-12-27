@@ -59,6 +59,8 @@ def classify_kpi_value(kpi, value):
             return "World Class"
         elif value >= rule["target"]:
             return "On Target"
+        elif value >= rule["warning"]:
+            return "Off Target"  # short of target, but not yet past the warning threshold
         elif value >= rule["critical"]:
             return "Warning"
         else:
@@ -70,6 +72,8 @@ def classify_kpi_value(kpi, value):
             return "World Class"
         elif value <= rule["target"]:
             return "On Target"
+        elif value <= rule["warning"]:
+            return "Off Target"
         elif value <= rule["critical"]:
             return "Warning"
         else:

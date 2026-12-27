@@ -530,3 +530,63 @@ if st.button("Generate briefing"):
             st.markdown("---")
         st.markdown("**KPI facts from Python (the only source of numbers)**")
         st.dataframe(pd.DataFrame(briefing["facts"]), width="stretch")
+
+
+# -----------------------------
+# Agent network (orchestrator)
+# -----------------------------
+
+st.subheader("Agent Network (prototype)")
+st.write(
+    "An orchestrator sends each request to the right agent. For an action request it investigates, "
+    "proposes one action from the business rules, and waits for your approval. Nothing is sent anywhere."
+)
+
+network_request = st.text_input("What do you need?", placeholder="Example: What should we do about DC003?",
+                                key="network_request")
+
+if st.button("Run agent network") and network_request.strip():
+    st.session_state.pop("network_result", None)
+    with st.spinner("The agents are working..."):
+        try:
+            from orchestrator import run_request
+            st.session_state.network_result = run_request(network_request)
+        except Exception as error:
+            code = getattr(error, "code", None)
+            st.error(f"The agent network is not available right now "
+                     f"({type(error).__name__}{': ' + str(code) if code else ''}). Please try again in a minute.")
+
+network_result = st.session_state.get("network_result")
+if network_result:
+    st.caption(" → ".join(network_result["trace"]))
+    if network_result["waiting"]:
+        proposal = network_result["proposal"]
+        st.markdown(
+            f"**Problem:** {proposal['dc']} {proposal['kpi']} = {proposal['value']}, target {proposal['target']} "
+            f"({proposal['status']})\n\n"
+            f"**Proposed action:** {proposal['action']}\n\n"
+            f"**Owner:** {proposal['owner']} (rule {proposal['rule_id']})"
+        )
+        st.write(proposal["why"])
+        if proposal["without_rule"]:
+            st.caption(f"Ranked more severe but with no action rule: {', '.join(proposal['without_rule'])}")
+        approve_col, reject_col = st.columns(2)
+        choice = None
+        if approve_col.button("Approve"):
+            choice = True
+        if reject_col.button("Reject"):
+            choice = False
+        if choice is not None:
+            from orchestrator import decide
+            try:
+                st.session_state.network_result = decide(network_result["thread_id"], choice)
+                st.rerun()
+            except ValueError as error:
+                st.warning(str(error))
+    else:
+        st.markdown(network_result["answer"])
+
+log_file = os.path.join(current_dir, "../logs/decisions.csv")
+if os.path.exists(log_file):
+    with st.expander("Decision log"):
+        st.dataframe(pd.read_csv(log_file), width="stretch")

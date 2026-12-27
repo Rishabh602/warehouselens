@@ -59,7 +59,7 @@ def most_anomalies(level):
 # expect  = "answer", "blocked" (guardrail) or "declined" (LLM refuses, calls no tool)
 
 INVESTIGATE = ["benchmark_summary", "at_risk_entities", "compare_performance", "anomaly_counts",
-               "priority_recommendations", "worst_performers", "search_sop"]
+               "priority_recommendations", "worst_performers", "search_sop", "investigate_dc"]
 
 
 def build_cases():

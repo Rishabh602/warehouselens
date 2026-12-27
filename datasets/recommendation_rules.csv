@@ -39,3 +39,7 @@ R037,Quality Risk Cluster,InventoryAccuracy low + PickingError high,Critical,Lau
 R038,Service Risk Cluster,OnTimeShipment low + Capacity high,Critical,Review fulfillment capacity and dispatch bottlenecks.,Operations Manager
 R039,Safety Risk Cluster,Safety incidents rising,Critical,Pause affected process if needed and complete safety review.,Safety Lead
 R040,Benchmark Positive,Multiple KPIs world class,Positive,Capture best practices and include in regional performance review.,Operations Excellence
+R041,LaborCost_EUR,260-320,Warning,Review overtime share and shift mix behind the higher labor cost.,Workforce Planner
+R042,LaborHours,9-10,Warning,Review shift lengths and workload allocation.,Shift Manager
+R043,OrdersProcessed,180-230,Warning,Review order release timing and pick-wave planning.,Shift Manager
+R044,UnitsProcessed,650-850,Warning,Review labor deployment against inbound and outbound volume.,Operations Manager

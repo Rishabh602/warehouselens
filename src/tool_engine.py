@@ -76,8 +76,17 @@ def priority_recommendations_tool(group_by, kpis):
 
 
 # Tool: weekly trend of a KPI, optionally one line per hierarchy value
-def kpi_trend_tool(kpi, group_by=None):
-    return get_kpi_trend(kpi=kpi, group_by=group_by).to_dict(orient="records")
+def kpi_trend_tool(kpi, group_by=None, value=None):
+    trend = get_kpi_trend(kpi=kpi, group_by=group_by)
+    if group_by and value:
+        trend = trend[trend[group_by] == value]
+    return trend.to_dict(orient="records")
+
+
+# Tool: the top problems of one warehouse
+def investigate_dc_tool(dc_id):
+    from briefing_crew import dc_top_problems  # imported here: briefing_crew imports this module
+    return dc_top_problems(dc_id)["top_problems_most_severe_first"]
 
 
 # Tool: number of benchmark breaches (anomalies) per entity across all monitored KPIs
@@ -94,6 +103,7 @@ def search_sop_tool(query):
 # Central registry of all callable tools
 TOOL_REGISTRY = {
     "kpi_trend": kpi_trend_tool,
+    "investigate_dc": investigate_dc_tool,
     "anomaly_counts": anomaly_counts_tool,
     "search_sop": search_sop_tool,
     "best_performers": best_performers_tool,

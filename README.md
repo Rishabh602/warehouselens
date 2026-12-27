@@ -57,6 +57,24 @@ flowchart LR
 
 A sequential CrewAI crew with three roles. Python chooses and ranks the problems; the agents report, look up the SOP actions and write. They are told not to re-rank, and not to invent owners ("owner not specified in SOP" instead). CrewAI is loaded only when a briefing is requested, because importing it takes about 15 seconds.
 
+## How it works – the agent network (prototype)
+
+```mermaid
+flowchart LR
+    R[Request] --> G[Guardrail] --> O{Orchestrator}
+    O -->|question| C[Copilot agent]
+    O -->|briefing| B[Briefing crew]
+    O -->|fix| I[Investigator] --> A[Action agent] --> H{Manager approves?}
+    H --> L[(Decision log)]
+    O -->|unsure| Q[Ask the user]
+```
+
+- The orchestrator is a LangGraph graph. The LLM picks the route; code reads the warehouse ID and checks it exists.
+- The action agent cannot invent actions: Python picks the problem, the action and owner come from `recommendation_rules.csv`, possible causes come from the SOP documents, and the LLM only chooses which of them to check first.
+- Problems without an action rule are listed, not filled in.
+- Nothing is logged until a person clicks, and nothing is sent. The log is a local CSV (not permanent on Streamlit Cloud); paused proposals are held in memory.
+- Offline tests with stand-in AI calls: `python tests/test_orchestrator.py`. They test the flow, not how well the LLM routes.
+
 ## Design choices
 
 - **The LLM never calculates.** It chooses the analysis and explains the result, while pandas produces every figure, so the numbers are exact and can be traced.
