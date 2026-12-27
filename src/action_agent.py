@@ -37,6 +37,8 @@ def pick_action(dc_id):
 
 def explain_action(proposal, investigation):
     causes, source = likely_causes(proposal["kpi"])
+    # Kept as a list too, so the app can show the causes as bullet points
+    proposal["causes"], proposal["cause_source"] = [], source
     if not causes:
         return "The SOP documents name no likely cause for this KPI. Check it on site."
     # The AI can only choose from the SOP's list; it cannot write a cause of its own
@@ -54,5 +56,6 @@ def explain_action(proposal, investigation):
     except (TypeError, IndexError, KeyError, ValueError):
         chosen = []
     chosen = chosen or causes  # no usable answer: show the whole SOP list
+    proposal["causes"] = chosen
     return (f"It might be because of: {'; '.join(c.lower() for c in chosen)}. "
             f"Source: {source}. Not confirmed by data, so check before acting.")

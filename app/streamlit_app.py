@@ -532,10 +532,33 @@ st.write(
     "proposes one action from the business rules, and waits for your approval. Nothing is sent anywhere."
 )
 
+# Plain names for the KPI columns, used in the proposal
+KPI_NAMES = {
+    "PickRate": "Pick rate", "CasePickRate": "Case pick rate", "ReplenishmentRate": "Replenishment rate",
+    "OnTaskTime_pct": "On-task time", "LaborHours": "Labor hours", "LaborCost_EUR": "Labor cost (EUR)",
+    "OrdersProcessed": "Orders processed", "UnitsProcessed": "Units processed", "Overtime_pct": "Overtime (%)",
+    "IdleTime_pct": "Idle time (%)", "InventoryAccuracy_pct": "Inventory accuracy (%)",
+    "PickingErrorRate_pct": "Picking error rate (%)", "OnTimeShipment_pct": "On-time shipment (%)",
+    "Absenteeism_pct": "Absenteeism (%)", "SafetyIncidents": "Safety incidents",
+    "EquipmentDowntime_Min": "Equipment downtime (min)", "CapacityUtilization_pct": "Capacity utilization (%)",
+}
+
+
+def use_example(text):
+    st.session_state.network_request = text
+    st.session_state.network_go = True
+
+
+st.caption("Try an example:")
+for column, dc in zip(st.columns(3), ["DC003", "DC006", "DC001"]):
+    column.button(f"What should we do about {dc}?", key=f"example_{dc}", width="stretch",
+                  on_click=use_example, args=(f"What should we do about {dc}?",))
+
 network_request = st.text_input("What do you need?", placeholder="Example: What should we do about DC003?",
                                 key="network_request")
 
-if st.button("Run agent network") and network_request.strip():
+run_clicked = st.button("Run agent network")
+if (st.session_state.pop("network_go", False) or run_clicked) and network_request.strip():
     st.session_state.pop("network_result", None)
     with st.spinner("The agents are working..."):
         try:
@@ -548,18 +571,32 @@ if st.button("Run agent network") and network_request.strip():
 
 network_result = st.session_state.get("network_result")
 if network_result:
-    st.caption(" → ".join(network_result["trace"]))
     if network_result["waiting"]:
         proposal = network_result["proposal"]
-        st.markdown(
-            f"**Problem:** {proposal['dc']} {proposal['kpi']} = {proposal['value']}, target {proposal['target']} "
-            f"({proposal['status']})\n\n"
-            f"**Proposed action:** {proposal['action']}\n\n"
-            f"**Owner:** {proposal['owner']} (rule {proposal['rule_id']})"
-        )
-        st.write(proposal["why"])
-        if proposal["without_rule"]:
-            st.caption(f"Ranked more severe but with no action rule: {', '.join(proposal['without_rule'])}")
+        kpi = KPI_NAMES.get(proposal["kpi"], proposal["kpi"])
+        value, target = proposal["value"], proposal["target"]
+        side = "above" if value > target else "below"
+        # Percentage KPIs are compared in points; "173% above" would be hard to read
+        if proposal["kpi"].endswith("_pct"):
+            gap = f" ({abs(value - target):.1f} points {side})"
+        else:
+            gap = f" (about {abs(value - target) / target:.0%} {side})" if target else ""
+        st.markdown("**✅ Check → ✅ Route: Fix → ✅ Investigate → ✅ Propose → ⏳ Your approval**")
+        with st.container(border=True):
+            st.markdown(f"#### {proposal['dc']}: {kpi.split(' (')[0].lower()} is {side} target")
+            st.markdown(f"**{value:g}** vs target **{target:g}**{gap} · ⚠️ {proposal['status']}")
+            st.markdown(f"**Proposed action**  \n{proposal['action']}  \n**Owner:** {proposal['owner']}")
+            if proposal.get("causes"):
+                st.markdown("**Check these first** *(not confirmed by data)*\n\n"
+                            + "\n".join(f"- {c[0].upper()}{c[1:]}" for c in proposal["causes"]))
+            else:
+                st.write(proposal["why"])
+            source = proposal.get("cause_source", "").replace(".pdf", "").replace("_", " ")
+            st.caption(f"Most serious problem with an action rule. Source: rule {proposal['rule_id']}"
+                       + (f", {source}" if source else ""))
+            if proposal["without_rule"]:
+                skipped = ", ".join(KPI_NAMES.get(k, k) for k in proposal["without_rule"])
+                st.caption(f"Ranked more severe but with no action rule: {skipped}")
         approve_col, reject_col = st.columns(2)
         choice = None
         if approve_col.button("Approve"):
@@ -574,6 +611,7 @@ if network_result:
             except ValueError as error:
                 st.warning(str(error))
     else:
+        st.caption(" → ".join(network_result["trace"]))
         st.markdown(network_result["answer"])
 
 log_file = os.path.join(current_dir, "../logs/decisions.csv")

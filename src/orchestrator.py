@@ -113,7 +113,7 @@ def investigate_node(state):
 
 def propose_node(state):
     proposal = dict(state["proposal"])
-    proposal["why"] = explain_action(state["proposal"], state["investigation"])
+    proposal["why"] = explain_action(proposal, state["investigation"])
     return {"proposal": proposal, "trace": trace(state, "Action agent proposed an action")}
 
 
