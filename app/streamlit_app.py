@@ -65,7 +65,7 @@ st.set_page_config(
 # -----------------------------
 
 st.title("WarehouseLens - A GenAI copilot")
-st.caption("Demo only. All data and documents are synthetic. No official or personal data is used. No live system integrations or monitoring.")
+st.caption("Demo only. All data and documents are synthetic. No company or personal data, and no live system connections.")
 
 
 # -----------------------------
