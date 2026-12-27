@@ -96,8 +96,8 @@ st.info(
 )
 
 st.caption(
-    "In testing across 20 test cases, average warehouse issue assessment time was about 50% lower "
-    "than the manual workflow (synthetic data)."
+    "Across 20 test cases, estimated warehouse issue assessment time was about 50% lower than the "
+    "manual workflow (measured answer times, estimated manual and checking times, synthetic data)."
 )
 
 
