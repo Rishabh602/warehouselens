@@ -65,7 +65,7 @@ st.set_page_config(
 # -----------------------------
 
 st.title("WarehouseLens - A GenAI copilot")
-st.caption("Demo only. All data and documents are synthetic. No official or personal data is used.")
+st.caption("Demo only. All data and documents are synthetic. No official or personal data is used. No live system integrations or monitoring.")
 
 
 # -----------------------------
@@ -526,7 +526,7 @@ if st.button("Generate briefing"):
 # Agent network (orchestrator)
 # -----------------------------
 
-st.subheader("Agent Network (prototype)")
+st.subheader("Agent Network")
 st.write(
     "An orchestrator sends each request to the right agent. For an action request it investigates, "
     "proposes one action from the business rules, and waits for your approval. Nothing is sent anywhere."
