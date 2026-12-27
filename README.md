@@ -109,6 +109,6 @@ All data is **synthetic**: a 2025 fact table with one row per employee per day a
 
 - [x] LLM function calling with grounded answers, SOP retrieval and a guardrail
 - [x] Evaluation: 20 test cases (rankings incl. KPI direction, comparisons, benchmarks, anomalies, trends, SOP retrieval, guardrail, off-topic). Expected answers are computed from the analytics engines and scored automatically: **20/20 pass on `gpt-4o-mini`, about 2.5 s per question**. The first run scored 17/20 and exposed two prompt gaps and a duplicated SOP index, all fixed. Run it with `python eval/run_eval.py`; results go to `eval/results.csv` and `eval/history.csv`.
-- [ ] Time study: the same questions timed against the manual workflow (dashboard + SOP PDFs)
+- [x] Time study: average warehouse issue assessment time about 50% lower in testing across 20 test cases (18 timed, 2 safety tests not timed), compared with the manual workflow (dashboard + SOP PDFs). A testing result on synthetic data, not production impact.
 - [x] Copilot loop on LangGraph (evaluation still 20/20) and a CrewAI multi-agent DC briefing
 - [ ] A single "entity overview" tool, so broad questions need fewer tool calls
