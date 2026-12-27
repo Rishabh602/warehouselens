@@ -549,9 +549,9 @@ def use_example(text):
     st.session_state.network_go = True
 
 
-st.caption("Try an example:")
+st.caption("Try an example: what should we do about a warehouse?")
 for column, dc in zip(st.columns(3), ["DC003", "DC006", "DC001"]):
-    column.button(f"What should we do about {dc}?", key=f"example_{dc}", width="stretch",
+    column.button(f"Fix {dc}", key=f"example_{dc}", width="stretch",
                   on_click=use_example, args=(f"What should we do about {dc}?",))
 
 network_request = st.text_input("What do you need?", placeholder="Example: What should we do about DC003?",
