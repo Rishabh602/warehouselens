@@ -26,6 +26,7 @@ sys.path.insert(0, src_path)
 from copilot import ask_copilot
 from llm_engine import PROVIDER
 from data_loader import load_kpi_data
+from tool_engine import higher_is_better
 
 from kpi_engine import (
     get_top_performers,
@@ -232,17 +233,14 @@ m4.metric(
 
 st.subheader("KPI Visual Overview")
 
-top_df = get_top_performers(
-    kpi=kpi,
-    group_by=group_by,
-    n=n
-)
+# "Top" means best: for KPIs where lower is better (e.g. overtime), that is the lowest values
+if higher_is_better(kpi):
+    rank_best, rank_worst = get_top_performers, get_bottom_performers
+else:
+    rank_best, rank_worst = get_bottom_performers, get_top_performers
 
-bottom_df = get_bottom_performers(
-    kpi=kpi,
-    group_by=group_by,
-    n=n
-)
+top_df = rank_best(kpi=kpi, group_by=group_by, n=n)
+bottom_df = rank_worst(kpi=kpi, group_by=group_by, n=n)
 
 viz_tab1, viz_tab2, viz_tab3 = st.tabs(
     [
@@ -254,6 +252,8 @@ viz_tab1, viz_tab2, viz_tab3 = st.tabs(
 
 
 with viz_tab1:
+
+    st.caption(f"Top = best. For {kpi}, {'higher' if higher_is_better(kpi) else 'lower'} is better.")
 
     chart_col1, chart_col2 = st.columns(2)
 
