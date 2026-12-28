@@ -550,7 +550,7 @@ def use_example(text):
 
 
 st.caption("Try an example: what should we do about a warehouse?")
-for column, dc in zip(st.columns(3), ["DC003", "DC006", "DC001"]):
+for column, dc in zip(st.columns(3), ["DC003", "DC006", "DC007"]):
     column.button(f"Fix {dc}", key=f"example_{dc}", width="stretch",
                   on_click=use_example, args=(f"What should we do about {dc}?",))
 
